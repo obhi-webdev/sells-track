@@ -1,0 +1,169 @@
+import { S, get, post, put, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, formData, uploadImage, avatar, isCeo, isTeam, teamById, dateFmt, timeAgo } from '../ui.js';
+import { reloadBoot } from '../app.js';
+
+const refresh = async () => { await reloadBoot(); window.dispatchEvent(new Event('mst:refresh')); };
+
+// ---------- member profile form (used by CEO and teams) ----------
+export function memberForm(m, teamId) {
+  modal({
+    title: m ? 'প্রোফাইল আপডেট' : 'নতুন মেম্বার',
+    body: `<form id="mf" class="form-grid">
+      <div class="full row">${avatar(m)}<label class="field grow">ছবি<input type="file" name="photoFile" accept="image/*"></label></div>
+      <label class="field">পুরো নাম<input name="name" value="${esc(m ? m.name : '')}" required></label>
+      <label class="field">পদবি<input name="designation" value="${esc(m ? m.designation || '' : '')}" placeholder="Sales Executive"></label>
+      <label class="field">ফোন<input name="phone" value="${esc(m ? m.phone || '' : '')}" inputmode="tel"></label>
+      <label class="field">ইমেইল<input name="email" type="email" value="${esc(m ? m.email || '' : '')}"></label>
+      <label class="field full">ঠিকানা<input name="address" value="${esc(m ? m.address || '' : '')}"></label>
+      <label class="field">জরুরি যোগাযোগ (নাম ও ফোন)<input name="emergency" value="${esc(m ? m.emergency || '' : '')}"></label>
+      <label class="field">জয়েনিং তারিখ<input name="joinDate" type="date" value="${esc(m ? m.joinDate || '' : '')}"></label>
+      <label class="field full">বোনাস পাঠানোর বিকাশ/ব্যাংক নম্বর <span class="hint">শুধু CEO ও Accounts দেখবে</span><input name="payNumber" value="${esc(m ? m.payNumber || '' : '')}"></label>
+      ${isCeo() && m ? `<label class="field full">টিম বদল<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === m.teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+    </form>`,
+    foot: `${m ? `<button class="btn danger" data-off>${m.active === false ? 'আবার সক্রিয় করুন' : 'নিষ্ক্রিয় করুন'}</button>` : ''}<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>`,
+    onMount: (el, close) => {
+      el.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
+        try {
+          const f = el.querySelector('#mf'); const d = formData(f); delete d.photoFile;
+          const file = f.querySelector('[name=photoFile]').files[0];
+          if (file) d.photo = await uploadImage(file);
+          if (m) await put('/api/members/' + m._id, d); else await post('/api/members', { ...d, teamId });
+          toast('সেভ হয়েছে — CEO পোর্টালে আপডেট চলে গেছে', 'ok'); close(); refresh();
+        } catch (err) { errToast(err); }
+      });
+      const off = el.querySelector('[data-off]');
+      if (off) off.onclick = async () => { if (await confirmBox(m.active === false ? 'আবার সক্রিয় করবেন?' : 'নিষ্ক্রিয় করলে আগের সেলের হিসাব থাকবে, নতুন সেলে নাম আসবে না। ঠিক আছে?')) { await put('/api/members/' + m._id, { active: m.active === false }); close(); refresh(); } };
+    },
+  });
+}
+
+const memberCard = (m) => `<div class="list-item" style="${m.active === false ? 'opacity:.5' : ''}">${avatar(m)}<div class="grow"><b>${esc(m.name)}</b> ${m.active === false ? '<span class="chip">নিষ্ক্রিয়</span>' : ''}<div class="small muted">${esc([m.designation, m.phone, m.email].filter(Boolean).join(' · ') || 'প্রোফাইল অসম্পূর্ণ')}</div>${isCeo() && m.payNumber ? `<div class="tiny muted">পেমেন্ট: ${esc(m.payNumber)}</div>` : ''}</div>
+  ${!m.phone || !m.address ? '<span class="chip warn">Incomplete</span>' : ''}<button class="btn sm" data-act="editMember" data-id="${m._id}">${icon('edit')}</button></div>`;
+
+// ======================= TEAM PAGE (team login) =======================
+export async function myTeamPage(el) {
+  const team = teamById(S.user.teamId);
+  const members = S.members.filter((m) => m.teamId === team._id);
+  const html = `<div class="page-head"><div><h1>${esc(team.name)}</h1><p>${team.mode === 'shared' ? 'শেয়ার্ড টিম — সেল টিমের নামে যায়' : 'ইন্ডিভিজুয়াল — প্রতিটা সেলে কার ক্লায়েন্ট লেখা থাকে'} · লগইন আইডি: <b>${esc(S.user.username)}</b></p></div>
+    <button class="btn primary" data-act="add">${icon('plus')} মেম্বার যোগ করুন</button></div>
+  <div class="grid g2"><div class="card"><div class="card-head"><h2>টিম মেম্বার (${members.filter((m) => m.active !== false).length})</h2></div>${members.map(memberCard).join('')}</div>
+  <div class="card"><h2>টিমের রং</h2><p class="small muted">রিপোর্ট ও চার্টে আপনার টিম এই রঙে দেখাবে।</p><div class="row"><input type="color" id="tc" value="${team.color}"><button class="btn" data-act="color">সেভ</button></div>
+    <h2 style="margin-top:20px">প্রোফাইল কেন আপডেট করবেন</h2><p class="small muted">নাম, ফোন, ঠিকানা আর বোনাসের নম্বর এখানে দিলে সেটা সাথে সাথে CEO পোর্টালে জমা হয়। বোনাস পাঠাতে এটা লাগবে।</p></div></div>`;
+  mount(el, html, {
+    add: () => memberForm(null, team._id),
+    editMember: (b) => memberForm(members.find((m) => m._id === b.dataset.id)),
+    color: async () => { await put('/api/teams/' + team._id, { color: document.getElementById('tc').value }); toast('সেভ হয়েছে', 'ok'); refresh(); },
+  });
+}
+
+// ======================= TEAMS & LOGINS (CEO) =======================
+function showPassword(username, password) {
+  modal({
+    title: 'নতুন পাসওয়ার্ড',
+    body: `<p>এটা শুধু একবার দেখানো হবে। কপি করে টিমকে দিন।</p><div class="card" style="font-family:monospace;font-size:1.1em;box-shadow:none;background:var(--surface-2)">ইউজার: <b>${esc(username)}</b><br>পাসওয়ার্ড: <b>${esc(password)}</b></div>`,
+    foot: '<button class="btn primary" data-copy>কপি করুন</button>',
+    onMount: (m) => { m.querySelector('[data-copy]').onclick = () => { navigator.clipboard.writeText(`ইউজার: ${username}\nপাসওয়ার্ড: ${password}`).then(() => toast('কপি হয়েছে', 'ok')); }; },
+  });
+}
+export async function teamsPage(el) {
+  const users = await get('/api/users');
+  const html = `<div class="page-head"><div><h1>টিম ও লগইন</h1><p>প্রতিটা টিমের একটা লগইন। মেম্বার যোগ/বাদ, টিম বদল, পাসওয়ার্ড রিসেট এখান থেকে।</p></div>
+    <button class="btn primary" data-act="addTeam">${icon('plus')} নতুন টিম</button></div>
+  <div class="grid g2">${S.teams.map((t) => {
+    const u = users.find((x) => x.teamId === t._id);
+    const mem = S.members.filter((m) => m.teamId === t._id);
+    return `<div class="card" style="${t.active === false ? 'opacity:.6' : ''}"><div class="card-head"><h2 class="row"><i class="dot" style="background:${t.color}"></i>${esc(t.name)}</h2>
+      <div class="row"><span class="chip">${t.mode === 'shared' ? 'শেয়ার্ড' : 'ইন্ডিভিজুয়াল'}</span><button class="btn sm" data-act="editTeam" data-id="${t._id}">${icon('edit')}</button></div></div>
+      ${u ? `<div class="row between small" style="padding:8px 10px;background:var(--surface-2);border-radius:10px"><span>${icon('key', 'ico')} লগইন: <b>${esc(u.username)}</b> ${u.active ? '' : '<span class="chip bad">বন্ধ</span>'}<br><span class="muted">শেষ লগইন: ${u.lastLogin ? timeAgo(u.lastLogin) : 'কখনো না'}</span></span>
+        <span class="row"><button class="btn sm" data-act="reset" data-id="${u._id}">পাসওয়ার্ড রিসেট</button><button class="btn sm" data-act="toggleUser" data-id="${u._id}" data-on="${u.active ? 1 : 0}">${u.active ? 'লগইন বন্ধ' : 'চালু'}</button></span></div>` : t.kind === 'ceo' ? '<div class="small muted">CEO লগইন দিয়েই এই টিমে সেল এন্ট্রি দিন।</div>' : ''}
+      <div style="margin-top:8px">${mem.map(memberCard).join('') || '<div class="small muted">কোনো মেম্বার নেই</div>'}</div>
+      <button class="btn sm" style="margin-top:8px" data-act="addMember" data-team="${t._id}">${icon('plus')} মেম্বার</button></div>`;
+  }).join('')}
+  <div class="card"><h2>অন্যান্য লগইন</h2>${users.filter((u) => !u.teamId).map((u) => `<div class="list-item"><span class="avatar">${icon(u.role === 'ceo' ? 'shield' : 'card')}</span><div class="grow"><b>${esc(u.name)}</b><div class="small muted">${esc(u.username)} · ${u.role === 'ceo' ? 'CEO' : 'Accounts — পেমেন্ট ভেরিফাই, রিফান্ড ফেরত, বোনাস; raw profit দেখে না'}</div></div>${u.role !== 'ceo' ? `<button class="btn sm" data-act="reset" data-id="${u._id}">রিসেট</button>` : ''}</div>`).join('')}</div></div>`;
+  mount(el, html, {
+    addTeam: () => modal({
+      title: 'নতুন টিম',
+      body: `<form id="tf" class="form-grid"><label class="field">টিমের নাম<input name="name" placeholder="Team Delta" required></label><label class="field">লগইন ইউজারনেম (ইংরেজি)<input name="username" placeholder="delta"></label>
+        <label class="field">ধরন<select name="mode"><option value="individual">ইন্ডিভিজুয়াল — কে কোন ক্লায়েন্ট লেখা থাকবে</option><option value="shared">শেয়ার্ড — পুরো টিমের নামে</option></select></label>
+        <label class="field">রং<input type="color" name="color" value="#0EA5E9"></label><label class="field full">মেম্বার (কমা দিয়ে)<input name="members" placeholder="নাম ১, নাম ২"></label></form>`,
+      foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>তৈরি করুন</button>',
+      onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { const d = formData(m.querySelector('#tf')); const r = await post('/api/teams', { ...d, members: d.members.split(',') }); close(); await refresh(); showPassword(r.login.username, r.login.password); } catch (e) { errToast(e); } }; },
+    }),
+    editTeam: (b) => {
+      const t = teamById(b.dataset.id);
+      modal({
+        title: 'টিম এডিট',
+        body: `<form id="tf" class="form-grid"><label class="field">নাম<input name="name" value="${esc(t.name)}"></label><label class="field">রং<input type="color" name="color" value="${t.color}"></label>
+          <label class="field full">ধরন<select name="mode"><option value="individual" ${t.mode === 'individual' ? 'selected' : ''}>ইন্ডিভিজুয়াল</option><option value="shared" ${t.mode === 'shared' ? 'selected' : ''}>শেয়ার্ড</option></select></label>
+          <label class="row full"><input type="checkbox" name="active" ${t.active !== false ? 'checked' : ''}> সক্রিয়</label></form>`,
+        foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
+        onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { const f = m.querySelector('#tf'); await put('/api/teams/' + t._id, { ...formData(f), active: f.active.checked }); close(); refresh(); } catch (e) { errToast(e); } }; },
+      });
+    },
+    reset: async (b) => { if (!(await confirmBox('নতুন পাসওয়ার্ড তৈরি করবেন? পুরানোটা আর কাজ করবে না।'))) return; const r = await post(`/api/users/${b.dataset.id}/reset`); showPassword(r.username, r.password); },
+    toggleUser: async (b) => { await put('/api/users/' + b.dataset.id, { active: b.dataset.on !== '1' }); refresh(); },
+    addMember: (b) => memberForm(null, b.dataset.team),
+    editMember: (b) => memberForm(S.members.find((m) => m._id === b.dataset.id)),
+  });
+}
+
+// ======================= VENDORS =======================
+export async function vendorsPage(el) {
+  const vendors = S.vendors;
+  const rate = S.settings.clientRate;
+  const html = `<div class="page-head"><div><h1>ভ্যান্ডর ও ডলার রেট</h1><p>যে রেটে ডলার কিনছেন সেটা এখানে। টিম শুধু ভ্যান্ডরের নাম দেখে, রেট দেখে না। ক্লায়েন্ট রেট এখন ৳${rate}।</p></div>
+    <button class="btn primary" data-act="add">${icon('plus')} নতুন ভ্যান্ডর</button></div>
+  <div class="grid g2">${vendors.map((v) => `<div class="card"><div class="card-head"><h2>${esc(v.name)}</h2><span class="chip accent">আজকের রেট ৳${v.currentRate}</span></div>
+    <div class="small muted">প্রতি ডলারে মার্জিন: ৳${(rate - v.currentRate).toFixed(2)} (${(((rate - v.currentRate) / rate) * 100).toFixed(1)}%)</div>
+    <table class="t" style="margin-top:10px"><thead><tr><th>কবে থেকে</th><th class="num">রেট</th></tr></thead><tbody>${[...(v.rates || [])].reverse().map((r) => `<tr><td>${dateFmt(r.from)}</td><td class="num">৳${r.rate}</td></tr>`).join('')}</tbody></table>
+    <form class="row" data-rate="${v._id}" style="margin-top:12px"><input type="number" step="0.01" name="rate" placeholder="নতুন রেট ৳" style="width:130px" required><input type="date" name="from" value="${S.today}" style="width:auto"><button class="btn">রেট আপডেট</button></form>
+    <div class="tiny faint" style="margin-top:6px">পুরানো সেলের হিসাব পুরানো রেটেই থাকবে।</div></div>`).join('') || '<div class="card empty"><div class="big">💵</div>এখনো কোনো ভ্যান্ডর নেই। ডলার সেলের আগে অন্তত একটা যোগ করুন।</div>'}</div>`;
+  mount(el, html, {
+    add: () => modal({
+      title: 'নতুন ভ্যান্ডর', body: `<form id="vf" class="form-grid"><label class="field">নাম<input name="name" required></label><label class="field">কেনার রেট (৳/$)<input name="rate" type="number" step="0.01" required></label><label class="field full">নোট<input name="note" placeholder="যোগাযোগ, পেমেন্ট মাধ্যম…"></label></form>`,
+      foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
+      onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { await post('/api/vendors', formData(m.querySelector('#vf'))); close(); refresh(); } catch (e) { errToast(e); } }; },
+    }),
+  }, (root) => root.querySelectorAll('[data-rate]').forEach((f) => f.addEventListener('submit', async (e) => {
+    e.preventDefault(); try { await post(`/api/vendors/${f.dataset.rate}/rate`, formData(f)); toast('রেট আপডেট হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); }
+  })));
+}
+
+// ======================= SERVICES =======================
+export async function servicesPage(el) {
+  const html = `<div class="page-head"><div><h1>সার্ভিস ও খরচ</h1><p>ডলার সার্ভিসের খরচ ভ্যান্ডর রেট থেকে আসে। ফিক্সড সার্ভিসের (ডিজাইন, ওয়েব, কনসালটেন্সি) স্ট্যান্ডার্ড খরচ এখানে বসান — মার্জিন এটা থেকেই হিসাব হয়।</p></div>
+    <button class="btn primary" data-act="add">${icon('plus')} নতুন সার্ভিস</button></div>
+  <div class="card"><div class="table-wrap"><table class="t cards"><thead><tr><th>সার্ভিস</th><th>ক্যাটাগরি</th><th>দামের ধরন</th><th>স্ট্যান্ডার্ড খরচ (৳)</th><th>সক্রিয়</th><th></th></tr></thead><tbody>
+    ${S.services.map((s) => `<tr data-svc="${s._id}"><td data-l="সার্ভিস"><input name="name" value="${esc(s.name)}"></td><td data-l="ক্যাটাগরি"><input name="category" value="${esc(s.category)}" style="max-width:140px"></td>
+      <td data-l="ধরন"><select name="pricing" style="max-width:170px"><option value="usd" ${s.pricing === 'usd' ? 'selected' : ''}>ডলার × রেট</option><option value="fixed" ${s.pricing === 'fixed' ? 'selected' : ''}>ফিক্সড দাম</option></select></td>
+      <td data-l="খরচ"><input name="standardCost" type="number" value="${s.standardCost || 0}" style="max-width:120px" ${s.pricing === 'usd' ? 'disabled title="ভ্যান্ডর রেট থেকে আসে"' : ''}></td>
+      <td data-l="সক্রিয়"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}></td><td><button class="btn sm" data-act="save" data-id="${s._id}">সেভ</button></td></tr>`).join('')}
+  </tbody></table></div></div>`;
+  mount(el, html, {
+    save: async (b) => {
+      const tr = b.closest('tr'); const v = (n) => tr.querySelector(`[name=${n}]`);
+      await put('/api/services/' + b.dataset.id, { name: v('name').value, category: v('category').value, pricing: v('pricing').value, standardCost: v('standardCost').value, active: v('active').checked });
+      toast('সেভ হয়েছে', 'ok'); refresh();
+    },
+    add: () => modal({
+      title: 'নতুন সার্ভিস',
+      body: `<form id="sf" class="form-grid"><label class="field">নাম<input name="name" required></label><label class="field">ক্যাটাগরি<input name="category" list="cats"><datalist id="cats">${[...new Set(S.services.map((s) => s.category))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist></label>
+        <label class="field">দামের ধরন<select name="pricing"><option value="fixed">ফিক্সড দাম</option><option value="usd">ডলার × রেট</option></select></label><label class="field">স্ট্যান্ডার্ড খরচ (৳)<input name="standardCost" type="number" value="0"></label></form>`,
+      foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
+      onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { await post('/api/services', formData(m.querySelector('#sf'))); close(); refresh(); } catch (e) { errToast(e); } }; },
+    }),
+  });
+}
+
+// ======================= ACTIVITY =======================
+export async function activityPage(el) {
+  const list = await get('/api/activity?limit=500');
+  const html = `<div class="page-head"><div><h1>অ্যাক্টিভিটি লগ</h1><p>কে, কখন, কী করেছে — শেষ ৫০০টা কাজ</p></div></div>
+  <div class="card"><div class="toolbar"><div class="search grow">${icon('search')}<input id="q" placeholder="খুঁজুন"></div></div><div id="rows"></div></div>`;
+  mount(el, html, {}, (root) => {
+    const draw = () => {
+      const q = root.querySelector('#q').value.toLowerCase();
+      root.querySelector('#rows').innerHTML = list.filter((a) => !q || (a.summary + a.who).toLowerCase().includes(q)).map((a) => `<div class="list-item"><span class="avatar" style="width:32px;height:32px;font-size:.8em">${esc((a.who || '?').slice(0, 2))}</span><div class="grow"><div>${esc(a.summary)}</div><div class="tiny muted">${esc(a.who)} · ${timeAgo(a.at)}</div></div><span class="chip">${esc(a.action)}</span></div>`).join('') || '<div class="empty">কিছু নেই</div>';
+    };
+    root.querySelector('#q').addEventListener('input', draw); draw();
+  });
+}

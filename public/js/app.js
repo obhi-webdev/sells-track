@@ -1,0 +1,217 @@
+import { S, get, post, put, esc, icon, toast, errToast, isCeo, isStaff, isTeam, myTeam, monthName, teamOptions, bind, formData } from './ui.js';
+import { dashboardPage } from './pages/dashboard.js';
+import { salesPage, openSaleForm, invoicePage } from './pages/sales.js';
+import { clientsPage, leadsPage } from './pages/clients.js';
+import { paymentsPage, refundsPage, targetsPage, budgetPage, approvalsPage } from './pages/money.js';
+import { reportsPage, printPage } from './pages/reports.js';
+import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
+import { settingsPage, applyPrefs } from './pages/settings.js';
+import { wireCharts } from './charts.js';
+
+const ROUTES = {
+  '': { page: dashboardPage, title: 'ড্যাশবোর্ড' },
+  sales: { page: salesPage, title: 'সেলস' },
+  clients: { page: clientsPage, title: 'ক্লায়েন্ট' },
+  leads: { page: leadsPage, title: 'লিড পাইপলাইন' },
+  payments: { page: paymentsPage, title: 'পেমেন্ট', staff: true },
+  refunds: { page: refundsPage, title: 'রিফান্ড রুম' },
+  targets: { page: targetsPage, title: 'টার্গেট ও বোনাস' },
+  budget: { page: budgetPage, title: 'মার্কেটিং বাজেট' },
+  reports: { page: reportsPage, title: 'রিপোর্টিং রুম' },
+  approvals: { page: approvalsPage, title: 'অ্যাপ্রুভাল', ceo: true },
+  teams: { page: teamsPage, title: 'টিম ও লগইন', ceo: true },
+  vendors: { page: vendorsPage, title: 'ভ্যান্ডর ও রেট', ceo: true },
+  services: { page: servicesPage, title: 'সার্ভিস ও খরচ', ceo: true },
+  activity: { page: activityPage, title: 'অ্যাক্টিভিটি লগ', ceo: true },
+  team: { page: myTeamPage, title: 'আমার টিম' },
+  settings: { page: settingsPage, title: 'সেটিংস' },
+  print: { page: printPage, title: 'মাসিক PDF রিপোর্ট', ceo: true, bare: true },
+  invoice: { page: invoicePage, title: 'ইনভয়েস', bare: true },
+};
+
+function navFor() {
+  const r = S.user.role;
+  const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
+  if (r === 'ceo') return [
+    ['', [L('', 'home', 'ওভারভিউ'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals')]],
+    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড পাইপলাইন'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
+    ['ম্যানেজমেন্ট', [L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
+    ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
+  ];
+  if (r === 'accounts') return [
+    ['', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments')]],
+    ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট')]],
+    ['', [L('settings', 'gear', 'সেটিংস')]],
+  ];
+  return [
+    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড পাইপলাইন')]],
+    ['টিম', [L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
+  ];
+}
+
+function parseHash() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [p, q] = h.split('?');
+  const parts = p.split('/');
+  return { name: parts[0] || '', arg: parts[1] || '', query: Object.fromEntries(new URLSearchParams(q || '')) };
+}
+
+async function loadBoot() {
+  const b = await get('/api/bootstrap');
+  Object.assign(S, b);
+  if (!S.month) S.month = b.today.slice(0, 7);
+  applyPrefs(S.user.prefs || {});
+}
+export async function reloadBoot() { await loadBoot(); }
+
+function loginView() {
+  document.documentElement.removeAttribute('data-theme');
+  document.getElementById('root').innerHTML = `
+  <div class="login-wrap">
+    <div class="login-art">
+      <div class="row"><div class="brand-mark" style="background:#fff;color:#FF5C00">M</div><b>MOAS BD</b></div>
+      <div><h1>সেলস, পেমেন্ট আর টার্গেট — এক জায়গায়।</h1><p style="opacity:.85;max-width:420px">প্রতিটা টিমের নিজস্ব পোর্টাল। সব ডেটা নিরাপদে CEO পোর্টালে জমা হয়।</p></div>
+      <div class="small" style="opacity:.75">© MOAS BD · Sales Track</div>
+    </div>
+    <div class="login-box">
+      <form id="loginForm" class="stack" autocomplete="on">
+        <div><h1>লগইন করুন</h1><p class="muted">টিম, Accounts বা CEO আইডি দিয়ে</p></div>
+        <label class="field">ইউজার আইডি<input name="username" autocomplete="username" required autocapitalize="none"></label>
+        <label class="field">পাসওয়ার্ড<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary" style="width:100%;height:44px">লগইন</button>
+        <p class="small muted center">পাসওয়ার্ড ভুলে গেলে CEO-কে রিসেট করতে বলুন।</p>
+      </form>
+    </div>
+  </div>`;
+  const f = document.getElementById('loginForm');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = f.querySelector('button');
+    btn.disabled = true;
+    try {
+      await post('/api/auth/login', formData(f));
+      await loadBoot();
+      location.hash = '#/';
+      render();
+    } catch (err) { errToast(err); } finally { btn.disabled = false; }
+  };
+}
+
+let shellMounted = false;
+function shell() {
+  const team = myTeam();
+  const r = S.user.role;
+  const nav = navFor().map(([g, links]) => `${g ? `<div class="nav-group">${g}</div>` : ''}${links.map((l) => `
+    <a href="#/${l.h}" data-nav="${l.h}">${icon(l.ic)}<span class="lbl">${l.lbl}</span>${l.extra ? `<span class="badge hide" data-badge="${l.extra}"></span>` : ''}</a>`).join('')}`).join('');
+  const sub = r === 'ceo' ? 'CEO পোর্টাল' : r === 'accounts' ? 'Accounts পোর্টাল' : esc(team ? team.name : '');
+  const bottom = r === 'accounts'
+    ? [['', 'home', 'হোম'], ['payments', 'card', 'পেমেন্ট'], ['sales', 'sales', 'সেলস'], ['refunds', 'undo', 'রিফান্ড'], ['_more', 'menu', 'আরও']]
+    : [['', 'home', 'হোম'], ['sales', 'sales', 'সেলস'], ['_new', 'plus', 'নতুন সেল'], [r === 'ceo' ? 'approvals' : 'budget', r === 'ceo' ? 'inbox' : 'wallet', r === 'ceo' ? 'অ্যাপ্রুভাল' : 'বাজেট'], ['_more', 'menu', 'আরও']];
+  document.getElementById('root').innerHTML = `
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><div class="brand-mark">M</div><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
+      <nav class="nav">${nav}</nav>
+      <div class="sidebar-foot nav"><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
+    </aside>
+    <div class="main">
+      <header class="topbar no-print">
+        <button class="btn ghost icon" data-act="menu" aria-label="মেনু">${icon('menu')}</button>
+        <div class="title grow" id="pageTitle"></div>
+        <input type="month" id="monthPick" value="${S.month}" title="মাস" style="width:auto;height:36px">
+        ${isStaff() ? `<select id="teamPick" class="hide-m" style="width:auto;height:36px">${teamOptions(S.team)}</select>` : ''}
+        ${r !== 'accounts' ? `<button class="btn primary hide-m" data-act="newSale">${icon('plus')} নতুন সেল</button>` : ''}
+        <div class="rel"><button class="btn icon" data-act="alerts" aria-label="নোটিফিকেশন">${icon('bell')}</button><span class="badge hide" id="alertBadge" style="position:absolute;top:-6px;right:-6px"></span><div class="menu hide" id="alertMenu"></div></div>
+      </header>
+      <main class="content" id="view"></main>
+    </div>
+  </div>
+  <nav class="bottom-nav no-print">${bottom.map(([h, ic, lbl]) => `<a href="${h.startsWith('_') ? '#' : '#/' + h}" ${h === '_new' ? 'class="fab" data-act="newSale"' : h === '_more' ? 'data-act="menu"' : `data-nav="${h}"`}>${icon(ic)}<span>${lbl}</span></a>`).join('')}</nav>`;
+  const root = document.getElementById('root');
+  bind(root, {
+    logout: async () => { await post('/api/auth/logout'); S.user = null; shellMounted = false; location.hash = '#/login'; render(); },
+    menu: () => toggleSidebar(),
+    newSale: () => openSaleForm({ onSaved: () => render() }),
+    alerts: () => document.getElementById('alertMenu').classList.toggle('hide'),
+  });
+  document.getElementById('monthPick').onchange = (e) => { if (!e.target.value) return; S.month = e.target.value; localStorage.setItem('mst.month', S.month); render(); };
+  const tp = document.getElementById('teamPick');
+  if (tp) tp.onchange = (e) => { S.team = e.target.value; render(); };
+  document.addEventListener('click', (e) => { if (!e.target.closest('.rel')) { const m = document.getElementById('alertMenu'); if (m) m.classList.add('hide'); } });
+  shellMounted = true;
+}
+function toggleSidebar(force) {
+  const sb = document.getElementById('sidebar');
+  const open = force != null ? force : !sb.classList.contains('open');
+  if (window.innerWidth > 860) { // desktop: collapse to mini
+    const p = { ...(S.user.prefs || {}), sidebar: (S.user.prefs || {}).sidebar === 'mini' ? 'full' : 'mini' };
+    S.user.prefs = p; applyPrefs(p); put('/api/me/prefs', p).catch(() => {});
+    return;
+  }
+  sb.classList.toggle('open', open);
+  let scrim = document.querySelector('.scrim');
+  if (open && !scrim) { scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.onclick = () => toggleSidebar(false); document.body.appendChild(scrim); }
+  if (!open && scrim) scrim.remove();
+}
+
+async function loadAlerts() {
+  try {
+    const list = await get('/api/alerts');
+    const badge = document.getElementById('alertBadge');
+    const menu = document.getElementById('alertMenu');
+    if (!badge) return;
+    const n = list.filter((a) => a.type !== 'success').length;
+    badge.textContent = n; badge.classList.toggle('hide', !n);
+    const cls = { warn: 'warn', danger: 'bad', info: 'info', success: 'good' };
+    menu.innerHTML = list.length ? list.map((a) => `<a class="item" href="${a.link}"><span class="dot" style="margin-top:7px;background:var(--${cls[a.type] || 'info'})"></span><span>${esc(a.text)}</span></a>`).join('')
+      : '<div class="item muted">সব ঠিক আছে — নতুন কিছু নেই ✓</div>';
+    menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => menu.classList.add('hide')));
+    const counts = { approvals: list.filter((a) => a.link === '#/approvals').length, payments: list.filter((a) => a.link.startsWith('#/payments')).length };
+    document.querySelectorAll('[data-badge]').forEach((b) => { const c = counts[b.dataset.badge]; b.textContent = c; b.classList.toggle('hide', !c); });
+  } catch { /* ignore */ }
+}
+
+let renderSeq = 0;
+export async function render() {
+  const seq = ++renderSeq;
+  const { name, arg, query } = parseHash();
+  if (!S.user) {
+    try { await loadBoot(); } catch { return loginView(); }
+  }
+  if (name === 'login') { location.hash = '#/'; return; }
+  const def = ROUTES[name] || ROUTES[''];
+  if ((def.ceo && !isCeo()) || (def.staff && !isStaff())) { location.hash = '#/'; return; }
+  if (def.bare) {
+    shellMounted = false;
+    const root = document.getElementById('root');
+    root.innerHTML = '<main class="content" id="view" style="margin:0 auto"></main>';
+    const view = document.getElementById('view');
+    try { await def.page(view, { arg, query }); if (view._bindTo) view._bindTo(view); wireCharts(view); } catch (e) { view.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+    return;
+  }
+  if (!shellMounted || !document.getElementById('view')) shell();
+  document.getElementById('pageTitle').textContent = `${def.title} · ${monthName(S.month)}`;
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
+  const mp = document.getElementById('monthPick'); if (mp && mp.value !== S.month) mp.value = S.month;
+  toggleSidebar(false);
+  const view = document.getElementById('view');
+  view.innerHTML = '<div class="card empty">লোড হচ্ছে…</div>';
+  try {
+    const fresh = document.createElement('div');
+    await def.page(fresh, { arg, query, rerender: render });
+    if (seq !== renderSeq) return;
+    const fresh2 = view.cloneNode(false); // drop listeners left by the previous page
+    view.replaceWith(fresh2);
+    fresh2.replaceChildren(...fresh.childNodes);
+    if (fresh._bindTo) fresh._bindTo(fresh2);
+    wireCharts(fresh2);
+  } catch (e) {
+    if (seq !== renderSeq) return;
+    document.getElementById('view').innerHTML = `<div class="card empty"><div class="big">⚠️</div>${esc(e.message)}</div>`;
+  }
+  loadAlerts();
+}
+
+window.addEventListener('hashchange', render);
+window.addEventListener('mst:refresh', () => render());
+render().catch((e) => { console.error(e); toast(e.message, 'err'); });

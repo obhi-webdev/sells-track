@@ -1,0 +1,9 @@
+{
+  "name": "MOAS BD Sales Track",
+  "short_name": "Sales Track",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F6F8",
+  "theme_color": "#FF5C00",
+  "icons": [{ "src": "/img/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
