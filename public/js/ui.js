@@ -44,7 +44,7 @@ export const short = (n) => {
 const BN_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 export const monthName = (m) => { if (!m) return ''; const [y, mo] = m.split('-'); return `${BN_MONTHS[Number(mo) - 1]} ${y}`; };
 export const monthShort = (m) => { const [y, mo] = m.split('-'); return `${BN_MONTHS[Number(mo) - 1].slice(0, 3)} ${y.slice(2)}`; };
-export const dateFmt = (d) => { if (!d) return '—'; const [y, m, dd] = d.slice(0, 10).split('-'); return `${Number(dd)} ${BN_MONTHS[Number(m) - 1].slice(0, 3)} ${y}`; };
+export const dateFmt = (d) => { if (!d) return '—'; if (d.length > 10) d = new Date(new Date(d).getTime() + 6 * 36e5).toISOString(); const [y, m, dd] = d.slice(0, 10).split('-'); return `${Number(dd)} ${BN_MONTHS[Number(m) - 1].slice(0, 3)} ${y}`; };
 export const timeAgo = (iso) => {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return 'এইমাত্র'; if (s < 3600) return `${Math.floor(s / 60)} মিনিট আগে`;
