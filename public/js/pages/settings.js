@@ -1,6 +1,16 @@
 import { S, get, post, put, esc, icon, mount, toast, errToast, withBusy, formData, isCeo, monthName, confirmBox } from '../ui.js';
+import { setLang, getLang } from '../i18n.js';
 
-const ACCENTS = ['#FF5C00', '#2563EB', '#16A34A', '#9333EA', '#DB2777', '#0891B2', '#CA8A04', '#0F172A'];
+export const PRESETS = [
+  { id: 'moas', name: 'MOAS Sunset', a: '#FF5C00', b: '#EF4444' },
+  { id: 'ocean', name: 'Ocean', a: '#0EA5E9', b: '#2563EB' },
+  { id: 'royal', name: 'Royal', a: '#7C3AED', b: '#DB2777' },
+  { id: 'emerald', name: 'Emerald', a: '#10B981', b: '#0D9488' },
+  { id: 'gold', name: 'Golden Hour', a: '#F59E0B', b: '#EA580C' },
+  { id: 'berry', name: 'Berry', a: '#E11D48', b: '#9333EA' },
+  { id: 'aurora', name: 'Aurora', a: '#06B6D4', b: '#8B5CF6' },
+  { id: 'midnight', name: 'Midnight', a: '#475569', b: '#0F172A' },
+];
 
 function lum(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -22,8 +32,12 @@ export function applyPrefs(p = {}) {
   if (!mq) { mq = window.matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', () => applyPrefs((S.user && S.user.prefs) || {})); }
   de.dataset.density = p.density || 'comfortable';
   de.dataset.font = p.font || 'md';
-  de.dataset.sidebar = p.sidebar || 'full';
+  de.dataset.sidebar = 'full';
+  de.dataset.bg = p.bg || 'soft';
   const a = /^#[0-9a-fA-F]{6}$/.test(p.accent || '') ? p.accent : '#FF5C00';
+  const a2 = /^#[0-9a-fA-F]{6}$/.test(p.accent2 || '') ? p.accent2 : shade(a, -0.25);
+  de.style.setProperty('--accent2', a2);
+  de.style.setProperty('--accent-grad', p.grad === false ? a : `linear-gradient(135deg, ${a} 0%, ${a2} 100%)`);
   const L = lum(a);
   de.style.setProperty('--accent', a);
   de.style.setProperty('--on-accent', L > 0.45 ? '#111827' : '#ffffff');
@@ -35,7 +49,8 @@ export function applyPrefs(p = {}) {
 }
 
 export async function settingsPage(el) {
-  const p = { theme: 'auto', accent: '#FF5C00', density: 'comfortable', font: 'md', sidebar: 'full', ...(S.user.prefs || {}) };
+  const p = { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', density: 'comfortable', font: 'md', preset: 'moas', ...(S.user.prefs || {}) };
+  p.grad = p.grad === false ? '0' : '1';
   const ceo = isCeo();
   const months = ceo ? await get('/api/months') : [];
   const recent = []; { const d = new Date(S.today + 'T00:00:00Z'); for (let i = 0; i < 12; i++) { recent.push(d.toISOString().slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); } }
@@ -43,15 +58,24 @@ export async function settingsPage(el) {
   const seg = (name, opts) => `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${p[name] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const html = `<div class="page-head"><div><h1>সেটিংস</h1><p>${ceo ? 'আপনার চেহারা, ব্যবসার নিয়ম আর নিরাপত্তা' : 'আপনার টিম পোর্টাল যেমন চান তেমন সাজান — সেভ থাকবে যেকোনো ডিভাইসে'}</p></div></div>
   <div class="grid g2">
-    <div class="card stack"><h2>${icon('layout', 'ico')} চেহারা</h2>
-      <div><div class="small muted" style="margin-bottom:6px">থিম</div>${seg('theme', [['light', '☀️ লাইট'], ['dark', '🌙 ডার্ক'], ['auto', 'অটো']])}</div>
-      <div><div class="small muted" style="margin-bottom:6px">রং</div><div class="swatches">${ACCENTS.map((a) => `<button type="button" class="swatch ${p.accent.toLowerCase() === a.toLowerCase() ? 'on' : ''}" data-accent="${a}" style="background:${a}" aria-label="${a}"></button>`).join('')}
-        <label class="swatch" style="display:grid;place-items:center;border:1px dashed var(--border);overflow:hidden" title="যেকোনো রং"><input type="color" id="customAccent" value="${p.accent}" style="opacity:0;position:absolute;width:34px;height:34px">${icon('plus')}</label></div></div>
-      <div><div class="small muted" style="margin-bottom:6px">ঘনত্ব</div>${seg('density', [['comfortable', 'আরামদায়ক'], ['compact', 'কমপ্যাক্ট']])}</div>
-      <div><div class="small muted" style="margin-bottom:6px">লেখার সাইজ</div>${seg('font', [['sm', 'ছোট'], ['md', 'মাঝারি'], ['lg', 'বড়']])}</div>
-      <div class="hide-m"><div class="small muted" style="margin-bottom:6px">সাইডবার</div>${seg('sidebar', [['full', 'পুরো'], ['mini', 'ছোট (শুধু আইকন)']])}</div>
+    <div class="card stack span2 appearance"><div class="row between"><h2>${icon('layout', 'ico')} চেহারা ও ভাষা</h2><span class="small muted">পরিবর্তন সাথে সাথে দেখা যায় — পছন্দ হলে সেভ করুন</span></div>
+      <div class="grid g2">
+        <div class="stack">
+          <div><div class="small muted lbl">ভাষা</div><div class="seg" data-lang>${[['bn', 'বাংলা'], ['en', 'English']].map(([v, l]) => `<button type="button" data-v="${v}" class="${getLang() === v ? 'on' : ''}" data-noi18n>${l}</button>`).join('')}</div></div>
+          <div><div class="small muted lbl">মোড</div>${seg('theme', [['light', '☀️ লাইট'], ['dark', '🌙 ডার্ক'], ['auto', 'অটো']])}</div>
+          <div><div class="small muted lbl">ব্যাকগ্রাউন্ড</div>${seg('bg', [['plain', 'সাধারণ'], ['soft', 'হালকা গ্রেডিয়েন্ট'], ['mesh', 'রঙিন মেশ']])}</div>
+          <div><div class="small muted lbl">বাটন ও কার্ড</div>${seg('grad', [['1', 'গ্রেডিয়েন্ট'], ['0', 'এক রং']])}</div>
+          <div><div class="small muted lbl">ঘনত্ব</div>${seg('density', [['comfortable', 'আরামদায়ক'], ['compact', 'কমপ্যাক্ট']])}</div>
+          <div><div class="small muted lbl">লেখার সাইজ</div>${seg('font', [['sm', 'ছোট'], ['md', 'মাঝারি'], ['lg', 'বড়']])}</div>
+        </div>
+        <div class="stack">
+          <div><div class="small muted lbl">থিম</div><div class="presets">${PRESETS.map((t) => `<button type="button" class="preset ${p.preset === t.id || (!p.preset && t.id === 'moas') ? 'on' : ''}" data-preset="${t.id}"><span class="pv" style="background:linear-gradient(135deg,${t.a},${t.b})"></span><span data-noi18n>${t.name}</span></button>`).join('')}</div></div>
+          <div><div class="small muted lbl">নিজের রং বানান</div><div class="row"><label class="row small">রং ১ <input type="color" id="c1" value="${p.accent}"></label><label class="row small">রং ২ <input type="color" id="c2" value="${p.accent2 || '#EF4444'}"></label><span class="pv big" id="pvCustom" style="background:linear-gradient(135deg,${p.accent},${p.accent2 || '#EF4444'})"></span></div></div>
+          <div class="preview-card"><div class="kpi accent card"><div class="label">প্রিভিউ</div><div class="value">৳1,25,000</div><div class="foot">এভাবে দেখাবে</div></div><button type="button" class="btn primary">${icon('plus')} নতুন সেল</button></div>
+        </div>
+      </div>
       <div class="row"><button class="btn primary" data-act="savePrefs">${icon('check')} সেভ করুন</button><button class="btn" data-act="resetPrefs">ডিফল্টে ফিরুন</button></div>
-      <p class="small muted">ড্যাশবোর্ডের কার্ড সাজাতে ড্যাশবোর্ডে "সাজান" বাটনে চাপুন।</p>
+      <p class="small muted">ড্যাশবোর্ডের কার্ড সাজাতে ড্যাশবোর্ডে "সাজান" বাটনে চাপুন। প্রত্যেকের পছন্দ তার নিজের লগইনে সেভ থাকে।</p>
     </div>
     <div class="card"><h2>${icon('key', 'ico')} পাসওয়ার্ড বদল</h2>${S.user.role === 'team' ? '<p class="small muted">এই লগইন পুরো টিম শেয়ার করে — বদলালে টিমের সবাইকে জানিয়ে দিন।</p>' : ''}
       <form id="pw" class="stack" style="margin-top:10px"><label class="field">বর্তমান পাসওয়ার্ড<input type="password" name="current" autocomplete="current-password" required></label>
@@ -73,8 +97,8 @@ export async function settingsPage(el) {
   </div>`;
   const cur = { ...p };
   mount(el, html, {
-    savePrefs: async (b) => withBusy(b, async () => { const r = await put('/api/me/prefs', { ...S.user.prefs, ...cur }); S.user.prefs = r.user.prefs; applyPrefs(S.user.prefs); toast('সেভ হয়েছে', 'ok'); }),
-    resetPrefs: async () => { const r = await put('/api/me/prefs', { theme: 'auto', accent: '#FF5C00', density: 'comfortable', font: 'md', sidebar: 'full', cards: [] }); S.user.prefs = r.user.prefs; applyPrefs(S.user.prefs); window.dispatchEvent(new Event('mst:refresh')); },
+    savePrefs: async (b) => withBusy(b, async () => { const r = await put('/api/me/prefs', { ...S.user.prefs, ...cur, grad: cur.grad !== '0', lang: getLang() }); S.user.prefs = r.user.prefs; applyPrefs(S.user.prefs); toast('সেভ হয়েছে', 'ok'); }),
+    resetPrefs: async () => { const r = await put('/api/me/prefs', { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', preset: 'moas', density: 'comfortable', font: 'md', cards: [], lang: getLang() }); S.user.prefs = r.user.prefs; applyPrefs(S.user.prefs); window.dispatchEvent(new Event('mst:refresh')); },
     saveBiz: async (b) => withBusy(b, async () => {
       try {
         const d = formData(document.getElementById('biz'));
@@ -89,11 +113,22 @@ export async function settingsPage(el) {
   }, (root) => {
     root.querySelectorAll('[data-seg] button').forEach((bt) => bt.addEventListener('click', () => {
       const g = bt.closest('[data-seg]'); g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === bt));
-      cur[g.dataset.seg] = bt.dataset.v; applyPrefs(cur);
+      cur[g.dataset.seg] = bt.dataset.v; applyPrefs({ ...cur, grad: cur.grad !== '0' });
     }));
-    const pick = (a) => { cur.accent = a; root.querySelectorAll('[data-accent]').forEach((s) => s.classList.toggle('on', s.dataset.accent === a)); applyPrefs(cur); };
-    root.querySelectorAll('[data-accent]').forEach((s) => s.addEventListener('click', () => pick(s.dataset.accent)));
-    root.querySelector('#customAccent').addEventListener('input', (e) => pick(e.target.value));
+    root.querySelectorAll('[data-lang] button').forEach((bt) => bt.addEventListener('click', () => {
+      root.querySelectorAll('[data-lang] button').forEach((x) => x.classList.toggle('on', x === bt));
+      setLang(bt.dataset.v);
+      put('/api/me/prefs', { ...S.user.prefs, lang: bt.dataset.v }).then((r) => { S.user.prefs = r.user.prefs; }).catch(() => {});
+    }));
+    const live = () => { applyPrefs({ ...cur, grad: cur.grad !== '0' }); const pv = root.querySelector('#pvCustom'); pv.style.background = `linear-gradient(135deg,${cur.accent},${cur.accent2})`; };
+    root.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+      const t = PRESETS.find((x) => x.id === b.dataset.preset);
+      Object.assign(cur, { accent: t.a, accent2: t.b, preset: t.id });
+      root.querySelector('#c1').value = t.a; root.querySelector('#c2').value = t.b;
+      root.querySelectorAll('[data-preset]').forEach((x) => x.classList.toggle('on', x === b)); live();
+    }));
+    root.querySelector('#c1').addEventListener('input', (e) => { cur.accent = e.target.value; cur.preset = 'custom'; root.querySelectorAll('[data-preset]').forEach((x) => x.classList.remove('on')); live(); });
+    root.querySelector('#c2').addEventListener('input', (e) => { cur.accent2 = e.target.value; cur.preset = 'custom'; root.querySelectorAll('[data-preset]').forEach((x) => x.classList.remove('on')); live(); });
     root.querySelector('#pw').addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await put('/api/me/password', formData(e.target)); e.target.reset(); toast('পাসওয়ার্ড বদলানো হয়েছে', 'ok'); } catch (err) { errToast(err); }

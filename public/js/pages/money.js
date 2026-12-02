@@ -40,7 +40,7 @@ export async function refundsPage(el) {
   const byReason = {};
   done.forEach((r) => { byReason[r.reasonType] = (byReason[r.reasonType] || 0) + 1; });
   const html = `
-  <div class="page-head"><div><h1>রিফান্ড রুম</h1><p>${monthName(S.month)} — অপেক্ষমাণ রিকোয়েস্ট সব মাসেরই এখানে দেখা যায়</p></div>
+  <div class="page-head"><div><h1>রিফান্ড রুম</h1><p>${monthName(S.month)} · অপেক্ষমাণ রিকোয়েস্ট সব মাসেরই এখানে দেখা যায়</p></div>
     ${S.user.role !== 'accounts' ? `<button class="btn primary" data-act="newRefund">${icon('plus')} নতুন রিফান্ড রিকোয়েস্ট</button>` : ''}</div>
   <div class="card" style="margin-bottom:16px;background:var(--accent-soft);border:0;box-shadow:none">
     <div class="row" style="gap:18px">
@@ -79,21 +79,21 @@ async function pickSaleForRefund(teamId) {
   const m = S.today.slice(0, 7);
   const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 3);
   const sales = (await get('/api/sales' + qs({ from: d.toISOString().slice(0, 7), to: m, teamId })))
-    .filter((s) => s.paid - s.refunded > 0 && s.status !== 'refunded');
+    .filter((s) => s.status !== 'refunded');
   modal({
     title: 'কোন সেলের রিফান্ড?',
-    body: `<p class="small muted">গত ৩ মাসের যেসব সেলে টাকা পাওয়া গেছে সেগুলো দেখাচ্ছে।</p>
+    body: `<p class="small muted">গত ৩ মাসের সব সেল। রিফান্ড দেওয়া যায় শুধু যে সেলে পেমেন্ট এন্ট্রি আছে।</p>
       <div class="search" style="margin:10px 0">${icon('search')}<input id="rq" placeholder="ক্লায়েন্টের নাম, পেজ বা ফোন"></div>
       <div id="rl" style="max-height:55vh;overflow-y:auto"></div>`,
     onMount: (mEl, close) => {
       const draw = () => {
         const q = mEl.querySelector('#rq').value.toLowerCase();
         const rows = sales.filter((s) => !q || [s.client.name, s.client.pageName, s.client.phone].join(' ').toLowerCase().includes(q));
-        mEl.querySelector('#rl').innerHTML = rows.length ? rows.map((s) => `<div class="list-item" data-pick="${s._id}" style="cursor:pointer"><div class="grow"><b>${esc(s.client.name)}</b>${isStaff() && !teamId ? ` <span class="small muted">(${esc(s.teamName)})</span>` : ''}<div class="small muted">${dateFmt(s.date)} · ${esc(s.items.map((i) => i.name).join(', '))}</div></div><div class="right"><b class="num">${tk(s.paid - s.refunded)}</b><div class="tiny muted">পাওয়া গেছে</div></div></div>`).join('')
+        mEl.querySelector('#rl').innerHTML = rows.length ? rows.map((s) => `<div class="list-item" data-pick="${s._id}" style="cursor:pointer"><div class="grow"><b>${esc(s.client.name)}</b>${isStaff() && !teamId ? ` <span class="small muted">(${esc(s.teamName)})</span>` : ''}<div class="small muted">${dateFmt(s.date)} · ${esc(s.items.map((i) => i.name).join(', '))}</div></div><div class="right">${s.paid - s.refunded > 0 ? `<b class="num">${tk(s.paid - s.refunded)}</b><div class="tiny muted">পাওয়া গেছে</div>` : `<b class="num">${tk(s.total)}</b><div><span class="chip warn">পেমেন্ট নেই</span></div>`}</div></div>`).join('')
           : '<div class="empty small">কোনো সেল পাওয়া যায়নি</div>';
       };
       mEl.querySelector('#rq').addEventListener('input', draw);
-      mEl.addEventListener('click', (e) => { const r = e.target.closest('[data-pick]'); if (r) { close(); openRefundForm(sales.find((s) => s._id === r.dataset.pick)); } });
+      mEl.addEventListener('click', (e) => { const r = e.target.closest('[data-pick]'); if (r) { const s = sales.find((x) => x._id === r.dataset.pick); close(); if (s.paid - s.refunded > 0) openRefundForm(s); else { toast('এই সেলে এখনো পেমেন্ট এন্ট্রি নেই — আগে পেমেন্ট যোগ করুন, তারপর রিফান্ড দিন', 'err'); openSaleDrawer(s._id); } } });
       draw();
     },
   });

@@ -134,8 +134,8 @@ export async function servicesPage(el) {
     <button class="btn primary" data-act="add">${icon('plus')} নতুন সার্ভিস</button></div>
   <div class="card"><div class="table-wrap"><table class="t cards"><thead><tr><th>সার্ভিস</th><th>ক্যাটাগরি</th><th>দামের ধরন</th><th>স্ট্যান্ডার্ড খরচ (৳)</th><th>সক্রিয়</th><th></th></tr></thead><tbody>
     ${S.services.map((s) => `<tr data-svc="${s._id}"><td data-l="সার্ভিস"><input name="name" value="${esc(s.name)}"></td><td data-l="ক্যাটাগরি"><input name="category" value="${esc(s.category)}" style="max-width:140px"></td>
-      <td data-l="ধরন"><select name="pricing" style="max-width:170px"><option value="usd" ${s.pricing === 'usd' ? 'selected' : ''}>ডলার × রেট</option><option value="fixed" ${s.pricing === 'fixed' ? 'selected' : ''}>ফিক্সড দাম</option></select></td>
-      <td data-l="খরচ"><input name="standardCost" type="number" value="${s.standardCost || 0}" style="max-width:120px" ${s.pricing === 'usd' ? 'disabled title="ভ্যান্ডর রেট থেকে আসে"' : ''}></td>
+      <td data-l="ধরন"><select name="pricing" style="max-width:170px"><option value="usd" ${s.pricing === 'usd' ? 'selected' : ''}>ডলার × ফিক্সড রেট</option><option value="usd_custom" ${s.pricing === 'usd_custom' ? 'selected' : ''}>ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option><option value="fixed" ${s.pricing === 'fixed' ? 'selected' : ''}>ফিক্সড দাম</option></select></td>
+      <td data-l="খরচ"><input name="standardCost" type="number" value="${s.standardCost || 0}" style="max-width:120px" ${s.pricing !== 'fixed' ? 'disabled title="ভ্যান্ডর রেট থেকে আসে"' : ''}></td>
       <td data-l="সক্রিয়"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}></td><td><button class="btn sm" data-act="save" data-id="${s._id}">সেভ</button></td></tr>`).join('')}
   </tbody></table></div></div>`;
   mount(el, html, {
@@ -147,7 +147,7 @@ export async function servicesPage(el) {
     add: () => modal({
       title: 'নতুন সার্ভিস',
       body: `<form id="sf" class="form-grid"><label class="field">নাম<input name="name" required></label><label class="field">ক্যাটাগরি<input name="category" list="cats"><datalist id="cats">${[...new Set(S.services.map((s) => s.category))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist></label>
-        <label class="field">দামের ধরন<select name="pricing"><option value="fixed">ফিক্সড দাম</option><option value="usd">ডলার × রেট</option></select></label><label class="field">স্ট্যান্ডার্ড খরচ (৳)<input name="standardCost" type="number" value="0"></label></form>`,
+        <label class="field">দামের ধরন<select name="pricing"><option value="fixed">ফিক্সড দাম</option><option value="usd">ডলার × ফিক্সড রেট</option><option value="usd_custom">ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option></select></label><label class="field">স্ট্যান্ডার্ড খরচ (৳)<input name="standardCost" type="number" value="0"></label></form>`,
       foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
       onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { await post('/api/services', formData(m.querySelector('#sf'))); close(); refresh(); } catch (e) { errToast(e); } }; },
     }),

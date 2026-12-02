@@ -1,4 +1,4 @@
-import { S, get, put, qs, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND } from '../ui.js';
+import { S, get, put, post, qs, modal, toast, errToast, withBusy, formData, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND } from '../ui.js';
 import { lineChart, barChart, hbars, donut, legend, color } from '../charts.js';
 import { openSaleDrawer } from './sales.js';
 import { applyPrefs } from './settings.js';
@@ -34,6 +34,83 @@ const customizeHandlers = {
   wToggle: (el) => el.closest('[data-w]').classList.toggle('off'),
   wReset: async (el) => { S.user.prefs = { ...(S.user.prefs || {}), cards: [] }; await put('/api/me/prefs', S.user.prefs); window.dispatchEvent(new Event('mst:refresh')); },
 };
+
+// ---------- Income for a period (today / yesterday / last N days / custom) ----------
+const RANGES = [['today', 'আজ'], ['yesterday', 'গতকাল'], ['5d', 'শেষ ৫ দিন'], ['7d', 'শেষ ৭ দিন'], ['30d', 'শেষ ৩০ দিন'], ['month', 'এই মাস'], ['custom', 'নিজে বাছাই']];
+const RANGE_TITLE = { today: 'আজকের ইনকাম', yesterday: 'গতকালের ইনকাম', '5d': 'শেষ ৫ দিনের ইনকাম', '7d': 'শেষ ৭ দিনের ইনকাম', '30d': 'শেষ ৩০ দিনের ইনকাম', month: 'এই মাসের ইনকাম', custom: 'বাছাই করা সময়ের ইনকাম' };
+const periodShell = () => `<section class="period" id="period">
+  <div class="period-head"><div class="period-tabs" role="tablist">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
+  <div class="period-custom hide"><input type="date" id="pFrom"><span>→</span><input type="date" id="pTo"><button type="button" class="btn sm" id="pGo">দেখুন</button></div></div>
+  <div id="periodBody" class="period-body"><div class="period-skel"></div></div></section>`;
+async function loadPeriod(root, teamId) {
+  const box = root.querySelector('#period'); if (!box) return;
+  let range = localStorage.getItem('mst.range') || 'today';
+  const body = box.querySelector('#periodBody');
+  const draw = async () => {
+    box.querySelectorAll('[data-range]').forEach((b) => b.classList.toggle('on', b.dataset.range === range));
+    box.querySelector('.period-custom').classList.toggle('hide', range !== 'custom');
+    body.classList.add('loading');
+    try {
+      const q = { range, teamId };
+      if (range === 'custom') { q.from = box.querySelector('#pFrom').value || S.today; q.to = box.querySelector('#pTo').value || S.today; }
+      const p = await get('/api/period' + qs(q));
+      const span = p.from === p.to ? dateFmt(p.from) : `${dateFmt(p.from)} – ${dateFmt(p.to)}`;
+      const spark = p.days > 1 ? barChart({ height: 120, items: p.daily.map((x) => ({ label: x.date.slice(8), value: x.sales, color: 'rgba(255,255,255,.85)' })) }) : '';
+      body.innerHTML = `
+        <div class="period-main"><div class="period-label">${RANGE_TITLE[range]} <span>${span}</span></div>
+          <div class="period-value num">${tk(p.sales)}</div>
+          <div class="period-sub">${p.count}টা সেল · ${p.newClients} জন নতুন ক্লায়েন্ট${p.usd ? ` · ${usd(p.usd)} ডলার` : ''}</div></div>
+        <div class="period-stats">
+          <div><span>টাকা পাওয়া গেছে</span><b class="num">${tk(p.collected)}</b></div>
+          <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div>
+          <div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>
+          ${p.profit != null ? `<div><span>Raw profit</span><b class="num">${tk(p.profit)}</b></div>` : ''}
+        </div>
+        ${spark ? `<div class="period-spark">${spark}</div>` : ''}
+        ${p.byTeam && p.byTeam.length ? `<div class="period-teams">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name)} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}`;
+      const { wireCharts } = await import('../charts.js'); wireCharts(body);
+    } catch (e) { body.innerHTML = `<div class="period-main">${esc(e.message)}</div>`; }
+    body.classList.remove('loading');
+  };
+  box.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { range = b.dataset.range; localStorage.setItem('mst.range', range); if (range !== 'custom') draw(); else { box.querySelector('.period-custom').classList.remove('hide'); box.querySelectorAll('[data-range]').forEach((x) => x.classList.toggle('on', x === b)); } }));
+  box.querySelector('#pFrom').value = S.today.slice(0, 8) + '01'; box.querySelector('#pTo').value = S.today;
+  box.querySelector('#pGo').addEventListener('click', draw);
+  draw();
+}
+
+// ---------- CEO profit tiers ----------
+const BASIS = { sales: 'মোট সেলসের', gross: 'Gross profit-এর', net: 'Net profit-এর' };
+function profitTiersHtml(s) {
+  if (!isCeo() || s.grossProfit == null) return '';
+  const tile = (cls, label, val, foot) => `<div class="tier ${cls}"><span>${label}</span><b class="num">${val}</b><small>${foot}</small></div>`;
+  return `<section class="tiers card">
+    <div class="card-head"><div><h2>${icon('shield', 'ico')} প্রফিট হিসাব — শুধু CEO</h2><div class="sub">সেলস থেকে ধাপে ধাপে আপনার হাতে কত থাকে</div></div><button class="btn sm" data-act="profitSetup">${icon('gear')} সেটআপ</button></div>
+    <div class="tier-row">
+      ${tile('', 'মোট সেলস', tk(s.net), `${s.salesCount}টা সেল`)}
+      ${tile('t-gross', 'Gross profit (র প্রফিট)', tk(s.grossProfit), `মার্জিন ${pct(s.margin, 1)} · সেল − সরাসরি খরচ`)}
+      ${tile('t-opex', 'অপারেটিং খরচ', tk(s.opex), s.opex ? 'বেতন, ভাড়া, বিল ইত্যাদি' : 'সেটআপে বসান')}
+      ${tile('t-net', 'Net profit', tk(s.netProfit), `নেট মার্জিন ${pct(s.netMargin, 1)}`)}
+      ${tile('t-founder', `ফাউন্ডার টেক-হোম (${s.founderPct}%)`, tk(s.founderAmount), `${BASIS[s.founderBasis] || ''} ${s.founderPct}%`)}
+    </div></section>`;
+}
+async function openProfitSetup() {
+  const cur = await get('/api/profit-setup' + qs({ month: S.month }));
+  modal({
+    title: `প্রফিট সেটআপ — ${monthName(S.month)}`,
+    body: `<form id="pfs" class="stack">
+      <p class="small muted">প্রতি মাসে আলাদা করে বসানো যায়। কোনো মাসে প্রফিট বেশি হলে % বাড়ান, কম হলে কমান।</p>
+      <div class="form-grid">
+        <label class="field">ফাউন্ডার টেক-হোম (%)<input name="founderPct" type="number" step="0.1" min="0" max="100" value="${cur.founderPct}"></label>
+        <label class="field">কিসের উপর %<select name="founderBasis">${Object.entries({ sales: 'মোট সেলসের উপর', gross: 'Gross profit-এর উপর', net: 'Net profit-এর উপর' }).map(([k, l]) => `<option value="${k}" ${cur.founderBasis === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field full">এই মাসের অপারেটিং খরচ (৳) <span class="hint">বেতন, অফিস ভাড়া, বিল — Net profit বের করতে</span><input name="opex" type="number" min="0" value="${cur.opex || ''}"></label>
+      </div>
+      <label class="row small"><input type="checkbox" name="makeDefault"> এই % পরের মাসগুলোর জন্যও ডিফল্ট হবে</label></form>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
+    onMount: (m, close) => { m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
+      try { const f = m.querySelector('#pfs'); await put('/api/profit-setup', { month: S.month, ...formData(f), makeDefault: f.makeDefault.checked }); toast('সেভ হয়েছে', 'ok'); close(); window.dispatchEvent(new Event('mst:refresh')); } catch (err) { errToast(err); }
+    }); },
+  });
+}
 
 export async function dashboardPage(el) {
   const teamId = isStaff() ? S.team : '';
@@ -89,6 +166,7 @@ async function teamDashboard(el, d) {
   const html = `
     <div class="page-head"><div><h1>${esc(team.name || '')}${isCeo() ? '' : ''}</h1><p>${monthName(S.month)} — এক নজরে আপনার টিম</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button></div></div>
+    ${periodShell()}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)}</div>` : ''}
     <div class="grid g4" style="margin-bottom:16px">
       ${kpi('এই মাসের সেলস', tk(s.net), `${deltaHtml(s.change)} গত মাসের তুলনায়`, 'accent')}
@@ -96,13 +174,15 @@ async function teamDashboard(el, d) {
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} · মোট ${s.clients} জন ক্লায়েন্ট`)}
       ${kpi('বাকি টাকা (ডিউ)', tk(s.due), `সংগ্রহ ${tk(s.collected)} · ভেরিফাইড ${tk(s.verified)}`)}
     </div>
-    ${isCeo() ? `<div class="grid g4" style="margin-bottom:16px">${kpi('Raw profit (শুধু CEO)', tk(s.profit), `মার্জিন ${pct(s.margin, 1)}`, '', 'shield')}${kpi('ডলার সেল', usd(s.usd))}${kpi('রিফান্ড', tk(s.refunds.amount), `${s.refunds.count}টা · রেট ${pct(s.refundRate, 1)}`)}${kpi('Return on budget', s.returnOnBudget != null ? s.returnOnBudget + 'x' : '—', 'নতুন ক্লায়েন্টের সেলস ÷ বাজেট খরচ')}</div>` : ''}
+    ${profitTiersHtml(s)}
+    ${isCeo() ? `<div class="grid g4" style="margin-bottom:16px">${kpi('ডলার সেল', usd(s.usd))}${kpi('রিফান্ড', tk(s.refunds.amount), `${s.refunds.count}টা · রেট ${pct(s.refundRate, 1)}`)}${kpi('Return on budget', s.returnOnBudget != null ? s.returnOnBudget + 'x' : '—', 'নতুন ক্লায়েন্টের সেলস ÷ বাজেট খরচ')}</div>` : ''}
     <div class="grid g2" id="wgrid">${arrange(widgets)}</div>`;
   mount(el, html, {
     ...customizeHandlers,
     openSale: (b) => openSaleDrawer(b.dataset.id),
+    profitSetup: () => openProfitSetup(),
     newSaleInline: async () => { const { openSaleForm } = await import('./sales.js'); openSaleForm({ onSaved: () => window.dispatchEvent(new Event('mst:refresh')) }); },
-  });
+  }, (root) => loadPeriod(root, d.teamId));
 }
 
 async function agencyDashboard(el, d) {
@@ -140,14 +220,16 @@ async function agencyDashboard(el, d) {
   const html = `
     <div class="page-head"><div><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><p>${monthName(S.month)} — সব টিম মিলিয়ে</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button>${ceo ? `<a class="btn sm primary" href="#/print">${icon('print')} মাসিক PDF</a>` : ''}</div></div>
+    ${periodShell()}
     ${checklist.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent)"><h3>শুরু করার আগে ${checklist.length}টা কাজ বাকি</h3><div class="stack" style="margin-top:10px">${checklist.map(([t, l]) => `<a href="${l}" class="row">${icon('checkCircle')} ${esc(t)}</a>`).join('')}</div></div>` : ''}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)} — টার্গেটের ${pct(d.teamOfMonth.pct)}</div>` : ''}
     <div class="grid g4" style="margin-bottom:16px">
       ${kpi('মোট সেলস', tk(s.net), `${deltaHtml(s.change)} গত মাসের তুলনায়`, 'accent')}
-      ${ceo ? kpi('Raw profit', tk(s.profit), `গড় মার্জিন ${pct(s.margin, 1)} ${bandChip(s.band)}`, '', 'shield') : kpi('সংগ্রহ (ভেরিফাইড)', tk(s.verified), `মোট পাওয়া ${tk(s.collected)}`)}
+      ${kpi('সংগ্রহ (ভেরিফাইড)', tk(s.verified), `মোট পাওয়া ${tk(s.collected)}`)}
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} এসেছে নতুনদের থেকে`)}
       ${kpi('বাকি টাকা', tk(s.due), `রিফান্ড ${tk(s.refunds.amount)} (${s.refunds.count}টা)`)}
     </div>
+    ${profitTiersHtml(s)}
     <div class="grid g4" style="margin-bottom:16px">
       ${kpi('মাস শেষের অনুমান', tk(s.pace.forecast), s.pace.elapsed < s.pace.days ? `${s.pace.elapsed}/${s.pace.days} দিনের গতিতে` : 'মাস শেষ')}
       ${kpi('ক্লায়েন্ট ধরে রাখা', s.retention != null ? pct(s.retention) : '—', 'গত মাসের ক্লায়েন্টদের মধ্যে এ মাসেও কিনেছে')}
@@ -158,5 +240,6 @@ async function agencyDashboard(el, d) {
   mount(el, html, {
     ...customizeHandlers,
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
-  });
+    profitSetup: () => openProfitSetup(),
+  }, (root) => loadPeriod(root, ''));
 }

@@ -90,8 +90,7 @@ export async function printPage(el, { query }) {
     <p class="small muted" style="margin:8px 0 0">প্রিন্ট ডায়ালগে "Save as PDF" বেছে নিন। প্রতিটা টিম আলাদা পাতায় আসবে।</p></div>
   <div style="max-width:1000px;margin:0 auto">
     <section class="report-page report-cover">
-      <div class="brand-mark" style="width:60px;height:60px;font-size:1.6em;margin:0 auto 12px;background:#FF5C00;color:#fff">M</div>
-      <h1 style="font-size:2em">${esc(c.name || 'MOAS BD')}</h1><p style="color:#64748B">মাসিক সেলস রিপোর্ট — ${monthName(month)}${ceo ? '' : ' (টিম কপি)'}</p>
+      <div style="display:flex;justify-content:center;margin-bottom:14px"><span class="wordmark big"><img src="/img/logo-icon.webp" alt=""><span><b>MOAS BD</b><small>Get started with your online advertising here</small></span></span></div><p style="color:#64748B">মাসিক সেলস রিপোর্ট — ${monthName(month)}${ceo ? '' : ' (টিম কপি)'}</p>
       <div class="kpis" style="text-align:left;margin-top:26px">${kp('মোট সেলস', tk(o.net))}${kp('নতুন ক্লায়েন্ট', `${o.newClients} জন`)}${kp('নতুনদের থেকে', tk(o.newClientSales))}${kp('বাকি', tk(o.due))}${ceo ? kp('Raw profit', `${tk(o.profit)} · ${pct(o.margin, 1)}`) : kp('রিফান্ড', tk(o.refunds.amount))}</div>
       <table class="t" style="margin-top:20px;text-align:left"><thead><tr><th>টিম</th><th class="num">সেলস</th><th class="num">নতুন ক্লায়েন্ট</th><th class="num">টার্গেট</th><th class="num">বাকি</th>${ceo ? '<th class="num">Profit</th><th class="num">মার্জিন</th>' : ''}</tr></thead><tbody>
         ${r.teams.map((t) => `<tr><td>${esc(t.team.name)}</td><td class="num">${tk(t.stats.net)}</td><td class="num">${t.stats.newClients}</td><td class="num">${t.stats.teamTarget ? pct(t.stats.teamTarget.pct) : '—'}</td><td class="num">${tk(t.stats.due)}</td>${ceo ? `<td class="num">${tk(t.stats.profit)}</td><td class="num">${pct(t.stats.margin, 1)}</td>` : ''}</tr>`).join('')}

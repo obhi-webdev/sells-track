@@ -84,16 +84,18 @@ export async function salesPage(el, { query }) {
 function serviceOptions(sel) {
   const groups = {};
   S.services.filter((s) => s.active !== false || s._id === sel).forEach((s) => { (groups[s.category] = groups[s.category] || []).push(s); });
-  return '<option value="">সার্ভিস বাছাই করুন</option>' + Object.entries(groups).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((s) => `<option value="${s._id}" data-pricing="${s.pricing}" ${s._id === sel ? 'selected' : ''}>${esc(s.name)}${s.pricing === 'usd' ? ' ($)' : ''}</option>`).join('')}</optgroup>`).join('');
+  return '<option value="">সার্ভিস বাছাই করুন</option>' + Object.entries(groups).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((s) => `<option value="${s._id}" data-pricing="${s.pricing}" ${s._id === sel ? 'selected' : ''}>${esc(s.name)}${s.pricing === 'usd' ? ' ($)' : s.pricing === 'usd_custom' ? ' ($ · নিজের রেট)' : ''}</option>`).join('')}</optgroup>`).join('');
 }
 const vendorOptions = (sel) => '<option value="">ভ্যান্ডর</option>' + S.vendors.map((v) => `<option value="${v._id}" ${v._id === sel ? 'selected' : ''}>${esc(v.name)}</option>`).join('');
 
 function itemRow(it = {}) {
   const svc = S.services.find((s) => s._id === it.serviceId);
-  const isUsd = svc && svc.pricing === 'usd';
+  const isUsd = svc && (svc.pricing === 'usd' || svc.pricing === 'usd_custom');
+  const isCustom = svc && svc.pricing === 'usd_custom';
   return `<div class="item-line" data-item>
     <label class="field">সার্ভিস<select name="serviceId">${serviceOptions(it.serviceId)}</select></label>
     <label class="field ${isUsd ? '' : 'hide'}" data-usd>ডলার ($)<input name="usd" type="number" step="0.01" min="0" inputmode="decimal" value="${it.usd || ''}"></label>
+    <label class="field ${isCustom ? '' : 'hide'}" data-crate>রেট (৳/$)<input name="clientRate" type="number" step="0.01" min="50" inputmode="decimal" placeholder="যেমন 142" value="${it.pricing === 'usd_custom' ? it.clientRate : ''}"></label>
     <label class="field ${isUsd ? '' : 'hide'}" data-usd>কোন ভ্যান্ডর থেকে<select name="vendorId">${vendorOptions(it.vendorId || (S.vendors.length === 1 ? S.vendors[0]._id : ''))}</select></label>
     <label class="field ${isUsd || !svc ? 'hide' : ''}" data-fixed style="grid-column: span 2">দাম (৳)<input name="price" type="number" step="1" min="0" inputmode="numeric" value="${it.pricing === 'fixed' ? it.price : ''}"></label>
     <button type="button" class="btn icon danger" data-act="rmItem" title="বাদ দিন" style="align-self:end">${icon('trash')}</button>
@@ -129,7 +131,7 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
       <label class="field">তারিখ<input name="date" type="date" value="${sale ? sale.date : S.today}" required></label>
       <label class="field">স্ট্যাটাস<select name="status">${Object.entries(STATUS).filter(([k]) => k !== 'refunded').map(([k, [l]]) => `<option value="${k}" ${(sale ? sale.status : 'running') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
-    <div><div class="row between"><h3>সার্ভিস</h3><span class="small muted">ডলার রেট: ৳${rate}/$ (ফিক্সড)</span></div>
+    <div><div class="row between"><h3>সার্ভিস</h3><span class="small muted">সাধারণ ডলার রেট ৳${rate}/$ · অ্যাড অ্যাকাউন্টে নিজের রেট</span></div>
       <div id="items" style="margin-top:8px">${(sale ? sale.items : [{}]).map(itemRow).join('')}</div>
       <button type="button" class="btn sm" data-act="addItem">${icon('plus')} আরেকটা সার্ভিস</button></div>
     <div class="form-grid">
@@ -180,20 +182,25 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
       const readItems = () => [...m.querySelectorAll('[data-item]')].map((row) => {
         const sid = row.querySelector('[name=serviceId]').value; const svc = S.services.find((s) => s._id === sid);
         if (!svc) return null;
+        if (svc.pricing === 'usd_custom') return { serviceId: sid, usd: Number(row.querySelector('[name=usd]').value), clientRate: Number(row.querySelector('[name=clientRate]').value), vendorId: row.querySelector('[name=vendorId]').value };
         return svc.pricing === 'usd' ? { serviceId: sid, usd: Number(row.querySelector('[name=usd]').value), vendorId: row.querySelector('[name=vendorId]').value } : { serviceId: sid, price: Number(row.querySelector('[name=price]').value) };
       });
       let t;
       const recalc = () => {
         m.querySelectorAll('[data-item]').forEach((row) => {
           const sid = row.querySelector('[name=serviceId]').value; const svc = S.services.find((s) => s._id === sid);
-          const isUsd = svc && svc.pricing === 'usd';
+          const isUsd = svc && (svc.pricing === 'usd' || svc.pricing === 'usd_custom');
+          const isCustom = svc && svc.pricing === 'usd_custom';
+          const r = isCustom ? Number(row.querySelector('[name=clientRate]').value) || 0 : rate;
+          row.classList.toggle('custom', !!isCustom);
           row.querySelectorAll('[data-usd]').forEach((x) => x.classList.toggle('hide', !isUsd));
+          row.querySelectorAll('[data-crate]').forEach((x) => x.classList.toggle('hide', !isCustom));
           row.querySelectorAll('[data-fixed]').forEach((x) => x.classList.toggle('hide', !svc || isUsd));
           const u = Number(row.querySelector('[name=usd]').value) || 0;
-          row.querySelector('[data-calc]').innerHTML = isUsd && u ? `$${u} × ৳${rate} = <b>${tk(u * rate)}</b>` : '';
+          row.querySelector('[data-calc]').innerHTML = isUsd && u ? (r ? `$${u} × ৳${r} = <b>${tk(u * r)}</b>` : 'এই ক্লায়েন্টের সাথে ঠিক করা রেট (৳/$) লিখুন') : '';
         });
         const items = readItems().filter(Boolean);
-        const gross = items.reduce((a, i) => a + (i.usd ? i.usd * rate : i.price || 0), 0);
+        const gross = items.reduce((a, i) => a + (i.usd ? i.usd * (i.clientRate || rate) : i.price || 0), 0);
         m.querySelector('#totalPrev').textContent = tk(Math.max(0, gross - (Number(f.discount.value) || 0)));
         clearTimeout(t);
         t = setTimeout(async () => {
@@ -254,7 +261,7 @@ export async function openSaleDrawer(id) {
         <div class="small muted">${esc(s.client.pageName || '')} ${s.client.phone ? '· ' + esc(s.client.phone) : ''} ${s.client.pageLink ? `· <a href="${esc(s.client.pageLink)}" target="_blank" rel="noopener">পেজ</a>` : ''}</div></div>${statusChip(s.status)}</div>
       <div class="row small muted">${dateFmt(s.date)} · <i class="dot" style="background:${s.teamColor}"></i> ${esc(s.teamName)} ${s.members.length ? '· ' + esc(s.members.map((m) => `${m.name} ${m.pct}%`).join(', ')) : ''} ${s.endDate ? `· শেষ ${dateFmt(s.endDate)}` : ''}</div>
       <table class="t"><thead><tr><th>সার্ভিস</th><th class="num">হিসাব</th><th class="num">দাম</th>${ceo ? '<th class="num">খরচ</th>' : ''}</tr></thead><tbody>
-        ${s.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="num small">${i.pricing === 'usd' ? `$${i.usd} × ৳${i.clientRate}${ceo ? `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')} @ ৳${i.vendorRate}</div>` : `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')}</div>`}` : 'ফিক্সড'}</td><td class="num">${tk(i.price)}</td>${ceo ? `<td class="num">${tk(i.cost)}</td>` : ''}</tr>`).join('')}
+        ${s.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="num small">${i.usd ? `$${i.usd} × ৳${i.clientRate}${ceo ? `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')} @ ৳${i.vendorRate}</div>` : `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')}</div>`}` : 'ফিক্সড'}</td><td class="num">${tk(i.price)}</td>${ceo ? `<td class="num">${tk(i.cost)}</td>` : ''}</tr>`).join('')}
       </tbody><tfoot>
         ${s.discount ? `<tr><td colspan="2">ডিসকাউন্ট <span class="small muted">${esc(s.discountReason || '')}</span></td><td class="num">−${tk(s.discount)}</td>${ceo ? '<td></td>' : ''}</tr>` : ''}
         <tr><td colspan="2">মোট</td><td class="num">${tk(s.total)}</td>${ceo ? `<td class="num">${tk(s.cost)}</td>` : ''}</tr></tfoot></table>
@@ -339,7 +346,7 @@ export async function invoicePage(el, { arg }) {
   <div class="row between no-print" style="max-width:820px;margin:0 auto 14px"><a class="btn" href="#/sales">← ফিরে যান</a><button class="btn primary" data-print>${icon('print')} প্রিন্ট / PDF</button></div>
   <div class="invoice">
     <div class="row between" style="align-items:flex-start">
-      <div class="row nowrap"><div class="brand-mark" style="width:48px;height:48px;font-size:1.3em;background:#FF5C00;color:#fff">M</div><div><h1 style="font-size:1.5em">${esc(c.name || 'MOAS BD')}</h1><div class="small" style="color:#64748B">${esc(c.tagline || '')}</div></div></div>
+      <div><span class="wordmark"><img src="/img/logo-icon.webp" alt=""><span><b>MOAS BD</b><small>Get started with your online advertising here</small></span></span></div>
       <div class="right"><h2 style="color:#FF5C00">ইনভয়েস</h2><div class="small">নং: <b>${no}</b></div><div class="small">তারিখ: ${dateFmt(s.date)}</div></div>
     </div>
     <div class="grid g2" style="margin:28px 0">
@@ -347,7 +354,7 @@ export async function invoicePage(el, { arg }) {
       <div class="right"><div class="tiny" style="color:#64748B;text-transform:uppercase;letter-spacing:.05em">প্রেরক</div><div class="small">${esc(c.address || '')}</div><div class="small">${esc(c.phone || '')} · ${esc(c.email || '')}</div><div class="small">${esc(c.site || '')}</div></div>
     </div>
     <table class="t"><thead><tr><th>#</th><th>সার্ভিস</th><th class="num">বিবরণ</th><th class="num">টাকা</th></tr></thead><tbody>
-      ${s.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${i.pricing === 'usd' ? `$${i.usd} × ৳${i.clientRate}` : ''}</td><td class="num">${tk(i.price)}</td></tr>`).join('')}
+      ${s.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${i.usd ? `$${i.usd} × ৳${i.clientRate}` : ''}</td><td class="num">${tk(i.price)}</td></tr>`).join('')}
     </tbody><tfoot>
       ${s.discount ? `<tr><td colspan="3">ডিসকাউন্ট</td><td class="num">−${tk(s.discount)}</td></tr>` : ''}
       <tr><td colspan="3">মোট</td><td class="num">${tk(s.total)}</td></tr>

@@ -7,6 +7,8 @@ import { reportsPage, printPage } from './pages/reports.js';
 import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
 import { settingsPage, applyPrefs } from './pages/settings.js';
 import { wireCharts } from './charts.js';
+import { tasksPage } from './pages/tasks.js';
+import { initI18n, setLang, getLang } from './i18n.js';
 
 const ROUTES = {
   '': { page: dashboardPage, title: 'ড্যাশবোর্ড' },
@@ -24,6 +26,7 @@ const ROUTES = {
   services: { page: servicesPage, title: 'সার্ভিস ও খরচ', ceo: true },
   activity: { page: activityPage, title: 'অ্যাক্টিভিটি লগ', ceo: true },
   team: { page: myTeamPage, title: 'আমার টিম' },
+  tasks: { page: tasksPage, title: 'টাস্ক ও নোট' },
   settings: { page: settingsPage, title: 'সেটিংস' },
   print: { page: printPage, title: 'মাসিক PDF রিপোর্ট', ceo: true, bare: true },
   invoice: { page: invoicePage, title: 'ইনভয়েস', bare: true },
@@ -33,18 +36,18 @@ function navFor() {
   const r = S.user.role;
   const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
   if (r === 'ceo') return [
-    ['', [L('', 'home', 'ওভারভিউ'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals')]],
+    ['', [L('', 'home', 'ওভারভিউ'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড পাইপলাইন'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
     ['ম্যানেজমেন্ট', [L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
   if (r === 'accounts') return [
-    ['', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments')]],
+    ['', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট')]],
     ['', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
-    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড পাইপলাইন')]],
+    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড পাইপলাইন')]],
     ['টিম', [L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
   ];
 }
@@ -61,6 +64,7 @@ async function loadBoot() {
   Object.assign(S, b);
   if (!S.month) S.month = b.today.slice(0, 7);
   applyPrefs(S.user.prefs || {});
+  if (S.user.prefs && S.user.prefs.lang && S.user.prefs.lang !== getLang()) setLang(S.user.prefs.lang);
 }
 export async function reloadBoot() { await loadBoot(); }
 
@@ -69,11 +73,12 @@ function loginView() {
   document.getElementById('root').innerHTML = `
   <div class="login-wrap">
     <div class="login-art">
-      <div class="row"><div class="brand-mark" style="background:#fff;color:#FF5C00">M</div><b>MOAS BD</b></div>
+      <div class="login-logo"><span class="wordmark"><img src="/img/logo-icon.webp" alt=""><span><b>MOAS BD</b><small>Get started with your online advertising here</small></span></span></div>
       <div><h1>সেলস, পেমেন্ট আর টার্গেট — এক জায়গায়।</h1><p style="opacity:.85;max-width:420px">প্রতিটা টিমের নিজস্ব পোর্টাল। সব ডেটা নিরাপদে CEO পোর্টালে জমা হয়।</p></div>
       <div class="small" style="opacity:.75">© MOAS BD · Sales Track</div>
     </div>
-    <div class="login-box">
+    <div class="login-box" style="position:relative">
+      <div class="seg lang-switch" data-noi18n><button type="button" data-l="bn" class="${getLang() === 'bn' ? 'on' : ''}">বাংলা</button><button type="button" data-l="en" class="${getLang() === 'en' ? 'on' : ''}">English</button></div>
       <form id="loginForm" class="stack" autocomplete="on">
         <div><h1>লগইন করুন</h1><p class="muted">টিম, Accounts বা CEO আইডি দিয়ে</p></div>
         <label class="field">ইউজার আইডি<input name="username" autocomplete="username" required autocapitalize="none"></label>
@@ -83,6 +88,7 @@ function loginView() {
       </form>
     </div>
   </div>`;
+  document.querySelectorAll('.lang-switch button').forEach((b) => b.addEventListener('click', () => { setLang(b.dataset.l); document.querySelectorAll('.lang-switch button').forEach((x) => x.classList.toggle('on', x === b)); }));
   const f = document.getElementById('loginForm');
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -105,18 +111,18 @@ function shell() {
     <a href="#/${l.h}" data-nav="${l.h}">${icon(l.ic)}<span class="lbl">${l.lbl}</span>${l.extra ? `<span class="badge hide" data-badge="${l.extra}"></span>` : ''}</a>`).join('')}`).join('');
   const sub = r === 'ceo' ? 'CEO পোর্টাল' : r === 'accounts' ? 'Accounts পোর্টাল' : esc(team ? team.name : '');
   const bottom = r === 'accounts'
-    ? [['', 'home', 'হোম'], ['payments', 'card', 'পেমেন্ট'], ['sales', 'sales', 'সেলস'], ['refunds', 'undo', 'রিফান্ড'], ['_more', 'menu', 'আরও']]
-    : [['', 'home', 'হোম'], ['sales', 'sales', 'সেলস'], ['_new', 'plus', 'নতুন সেল'], [r === 'ceo' ? 'approvals' : 'budget', r === 'ceo' ? 'inbox' : 'wallet', r === 'ceo' ? 'অ্যাপ্রুভাল' : 'বাজেট'], ['_more', 'menu', 'আরও']];
+    ? [['', 'home', 'হোম'], ['payments', 'card', 'পেমেন্ট'], ['sales', 'sales', 'সেলস'], ['tasks', 'check', 'টাস্ক'], ['_more', 'menu', 'আরও']]
+    : [['', 'home', 'হোম'], ['sales', 'sales', 'সেলস'], ['_new', 'plus', 'নতুন সেল'], [r === 'ceo' ? 'approvals' : 'tasks', r === 'ceo' ? 'inbox' : 'check', r === 'ceo' ? 'অ্যাপ্রুভাল' : 'টাস্ক'], ['_more', 'menu', 'আরও']];
   document.getElementById('root').innerHTML = `
   <div class="app">
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><div class="brand-mark">M</div><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
+      <div class="brand"><img class="brand-logo" src="/img/logo-icon.webp" alt=""><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
       <nav class="nav">${nav}</nav>
       <div class="sidebar-foot nav"><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
     </aside>
     <div class="main">
       <header class="topbar no-print">
-        <button class="btn ghost icon" data-act="menu" aria-label="মেনু">${icon('menu')}</button>
+        <button class="btn ghost icon menu-btn" data-act="menu" aria-label="মেনু">${icon('menu')}</button>
         <div class="title grow" id="pageTitle"></div>
         <input type="month" id="monthPick" value="${S.month}" title="মাস" style="width:auto;height:36px">
         ${isStaff() ? `<select id="teamPick" class="hide-m" style="width:auto;height:36px">${teamOptions(S.team)}</select>` : ''}
@@ -143,11 +149,8 @@ function shell() {
 function toggleSidebar(force) {
   const sb = document.getElementById('sidebar');
   const open = force != null ? force : !sb.classList.contains('open');
-  if (window.innerWidth > 860) { // desktop: collapse to mini
-    const p = { ...(S.user.prefs || {}), sidebar: (S.user.prefs || {}).sidebar === 'mini' ? 'full' : 'mini' };
-    S.user.prefs = p; applyPrefs(p); put('/api/me/prefs', p).catch(() => {});
-    return;
-  }
+  if (!sb) return;
+  if (window.innerWidth > 860) { sb.classList.remove('open'); const sc = document.querySelector('.scrim'); if (sc) sc.remove(); return; } // desktop: always fixed
   sb.classList.toggle('open', open);
   let scrim = document.querySelector('.scrim');
   if (open && !scrim) { scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.onclick = () => toggleSidebar(false); document.body.appendChild(scrim); }
@@ -166,7 +169,8 @@ async function loadAlerts() {
     menu.innerHTML = list.length ? list.map((a) => `<a class="item" href="${a.link}"><span class="dot" style="margin-top:7px;background:var(--${cls[a.type] || 'info'})"></span><span>${esc(a.text)}</span></a>`).join('')
       : '<div class="item muted">সব ঠিক আছে — নতুন কিছু নেই ✓</div>';
     menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => menu.classList.add('hide')));
-    const counts = { approvals: list.filter((a) => a.link === '#/approvals').length, payments: list.filter((a) => a.link.startsWith('#/payments')).length };
+    const tk = list.find((a) => a.link === '#/tasks');
+    const counts = { approvals: list.filter((a) => a.link === '#/approvals').length, payments: list.filter((a) => a.link.startsWith('#/payments')).length, tasks: tk ? Number((tk.text.match(/\d+/) || [0])[0]) : 0 };
     document.querySelectorAll('[data-badge]').forEach((b) => { const c = counts[b.dataset.badge]; b.textContent = c; b.classList.toggle('hide', !c); });
   } catch { /* ignore */ }
 }
@@ -214,4 +218,5 @@ export async function render() {
 
 window.addEventListener('hashchange', render);
 window.addEventListener('mst:refresh', () => render());
+initI18n();
 render().catch((e) => { console.error(e); toast(e.message, 'err'); });

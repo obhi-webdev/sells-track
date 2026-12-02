@@ -16,7 +16,7 @@ const path = require('path');
 
 const db = require('./lib/db');
 const auth = require('./lib/auth');
-const { seedIfEmpty } = require('./lib/seed');
+const { seedIfEmpty, migrate } = require('./lib/seed');
 const { routes, HttpError } = require('./lib/routes');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -140,6 +140,7 @@ async function start() {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   const kind = await db.init({ mongoUri: process.env.MONGODB_URI, mongoDb: process.env.MONGODB_DB, dataDir: DATA_DIR });
   await seedIfEmpty(DATA_DIR);
+  await migrate();
   server.listen(PORT, () => console.log(`MOAS Sales Track চালু: http://localhost:${PORT}  (database: ${kind})`));
 }
 
