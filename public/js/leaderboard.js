@@ -1,16 +1,16 @@
 // Team leaderboard: small glossy "race" card shown in the sidebar (desktop)
 // and at the top of the dashboard (mobile). Every login sees it.
-import { S, get, esc, tk } from './ui.js';
+import { S, get, esc, tk, modal } from './ui.js';
 import { getLang } from './i18n.js';
 
 const T = {
   bn: {
-    title: 'টিম রেস', live: 'লাইভ', winner: 'উইনার', lead: (d) => `🔥 ${d} দিন ধরে ১ নম্বরে`, leadToday: '⚡ আজই ১ নম্বরে উঠেছে',
+    title: 'টিম রেস', live: 'লাইভ', tap: 'পুরো র‍্যাংকিং দেখুন', none: 'টিম রেস — এখনো কেউ লিডে নেই', winner: 'উইনার', lead: (d) => `🔥 ${d} দিন ধরে ১ নম্বরে`, leadToday: '⚡ আজই ১ নম্বরে উঠেছে',
     empty: 'এই মাসে এখনো সেল নেই — প্রথম সেলটা দিয়েই লিড নিন!', you: 'আপনি', history: 'লিডের ইতিহাস', d: 'দিন',
     ranks: ['১ম', '২য়', '৩য়', '৪র্থ', '৫ম', '৬ষ্ঠ', '৭ম', '৮ম'], share: 'মোট সেলের ভাগ',
   },
   en: {
-    title: 'Team Race', live: 'LIVE', winner: 'WINNER', lead: (d) => `🔥 #1 for ${d} day${d > 1 ? 's' : ''}`, leadToday: '⚡ Took #1 today',
+    title: 'Team Race', live: 'LIVE', tap: 'See full ranking', none: 'Team Race — no leader yet', winner: 'WINNER', lead: (d) => `🔥 #1 for ${d} day${d > 1 ? 's' : ''}`, leadToday: '⚡ Took #1 today',
     empty: 'No sales yet this month — first sale takes the lead!', you: 'You', history: 'Lead history', d: 'd',
     ranks: ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'], share: 'share of total sales',
   },
@@ -62,11 +62,27 @@ function html(d, compact) {
   </div>`;
 }
 
-export async function mountLeaderboard(el, compact = false) {
+// Small one-line winner pill. Tap it to see the full race.
+function pill(d) {
+  const L = getLang() === 'en' ? 'en' : 'bn';
+  const t = T[L]; const n = (x) => (L === 'bn' ? bnNum(x) : String(x));
+  const lead = d.leader;
+  return `<button type="button" class="lb-pill" data-noi18n title="${t.tap}" style="--tc:${esc(lead ? lead.color : '#FF5C00')}">
+    <span class="lb-pill-crown">👑</span>
+    <span class="lb-pill-txt">${lead ? `<b>${esc(lead.name)}</b><small>${lead.days > 1 ? t.lead(n(lead.days)) : t.leadToday}</small>` : `<small>${t.none}</small>`}</span>
+    ${d.live ? `<span class="lb-live"><i></i>${t.live}</span>` : ''}
+  </button>`;
+}
+function openFull() {
+  load().then((d) => modal({ title: '🏆 ' + T[getLang() === 'en' ? 'en' : 'bn'].title, body: html(d, false) })).catch(() => {});
+}
+
+export async function mountLeaderboard(el) {
   if (!el) return;
   try {
     const d = await load();
     if (!el.isConnected) return;
-    el.innerHTML = d.rows.length ? html(d, compact) : '';
+    el.innerHTML = d.rows.length ? pill(d) : '';
+    const b = el.querySelector('.lb-pill'); if (b) b.onclick = openFull;
   } catch { el.innerHTML = ''; }
 }

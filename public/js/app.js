@@ -217,7 +217,7 @@ export async function render() {
     document.getElementById('view').innerHTML = `<div class="card empty"><div class="big">⚠️</div>${esc(e.message)}</div>`;
   }
   loadAlerts();
-  mountLeaderboard(document.getElementById('lbSide'), true);
+  mountLeaderboard(document.getElementById('lbSide'));
 }
 
 window.addEventListener('hashchange', render);

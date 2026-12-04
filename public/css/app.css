@@ -536,3 +536,21 @@ html[data-bg="mesh"] body { background: radial-gradient(800px 500px at 90% 0%, c
 .rate-unlock.on { border-style: solid; border-color: #F59E0B; color: #B45309; background: #FEF3C7; }
 .rate-tag { display: inline-block; font-size: .78em; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #FEF3C7; color: #92400E; margin-left: 4px; }
 .lb-mobile .lb-name em { display: none; }
+
+/* winner pill (v4) — compact; full race opens in a modal */
+.lb-slot { margin: 8px 0 6px; }
+.lb-pill { position: relative; overflow: hidden; width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 10px 7px 7px; border-radius: 12px; cursor: pointer; text-align: left; font: inherit; color: #F8FAFC;
+  border: 1px solid rgba(251,191,36,.35);
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 60%), linear-gradient(160deg, #1E1B2E, #0B1020);
+  box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 1px 0 rgba(255,255,255,.12); transition: transform .15s; }
+.lb-pill:hover { filter: brightness(1.12); }
+.lb-pill::after { content: ""; position: absolute; top: -50%; left: -40%; width: 35%; height: 200%; transform: rotate(25deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent); animation: lbShine 5.5s ease-in-out infinite; pointer-events: none; }
+.lb-pill-crown { width: 30px; height: 30px; flex: none; display: grid; place-items: center; font-size: 16px; border-radius: 9px; background: radial-gradient(circle at 30% 25%, #FFF7D6, #FBBF24 45%, #B45309); box-shadow: 0 4px 10px -3px rgba(251,191,36,.7), inset 0 1px 0 rgba(255,255,255,.7); }
+.lb-pill-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.lb-pill-txt b { font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-pill-txt small { font-size: 11px; color: #FDE68A; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-pill .lb-live { font-size: 9.5px; font-weight: 800; letter-spacing: .08em; flex: none; }
+.lb-mobile { margin-bottom: 12px; }
+.lb-mobile .lb-pill { padding: 8px 12px 8px 8px; }
+.modal .lb { margin: -4px 0 0; }
+.modal .lb-list { display: flex; flex-direction: column; }
