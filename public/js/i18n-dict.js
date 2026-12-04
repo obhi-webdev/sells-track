@@ -218,4 +218,7 @@ export const DICT = {
   'সেল মুছে ফেলা': 'Sale deleted', 'ক্লায়েন্ট মুছে ফেলা': 'Client deleted', 'ক্লায়েন্ট আপডেট': 'Client updated', 'সার্ভিস আপডেট': 'Service updated', 'সেল আপডেট': 'Sale updated',
   'টিম আপডেট': 'Team updated', 'সেটিংস আপডেট': 'Settings updated', 'পাসওয়ার্ড রিসেট': 'Password reset', 'টার্গেট': 'Target', 'মাস': 'month', 'লক': 'locked', 'আনলক': 'unlocked', 'করা হয়েছে': 'done',
   'বাকি': 'Due', 'রিফান্ড': 'Refunds', 'বন্ধ': 'Off',
+  // ---- special dollar rate
+  'বিশেষ রেট চালু': 'Special rate ON', '-এ ফেরত যেতে চাপুন': ' — tap to reset', 'বিশেষ রেট দিতে আনলক করুন': 'unlock for a special rate',
+  'বিশেষ রেট (৳/$) লিখুন': 'Enter special rate (৳/$)', 'বিশেষ রেট': 'Special rate', 'ডিফল্ট': 'Default',
 };

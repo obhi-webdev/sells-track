@@ -9,6 +9,7 @@ import { settingsPage, applyPrefs } from './pages/settings.js';
 import { wireCharts } from './charts.js';
 import { tasksPage } from './pages/tasks.js';
 import { initI18n, setLang, getLang } from './i18n.js';
+import { mountLeaderboard, refreshLeaderboard } from './leaderboard.js';
 
 const ROUTES = {
   '': { page: dashboardPage, title: 'ড্যাশবোর্ড' },
@@ -117,6 +118,7 @@ function shell() {
   <div class="app">
     <aside class="sidebar" id="sidebar">
       <div class="brand"><img class="brand-logo" src="/img/logo-icon.webp" alt=""><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
+      <div class="lb-slot" id="lbSide"></div>
       <nav class="nav">${nav}</nav>
       <div class="sidebar-foot nav"><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
     </aside>
@@ -137,7 +139,7 @@ function shell() {
   bind(root, {
     logout: async () => { await post('/api/auth/logout'); S.user = null; shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
-    newSale: () => openSaleForm({ onSaved: () => render() }),
+    newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
     alerts: () => document.getElementById('alertMenu').classList.toggle('hide'),
   });
   document.getElementById('monthPick').onchange = (e) => { if (!e.target.value) return; S.month = e.target.value; localStorage.setItem('mst.month', S.month); render(); };
@@ -209,14 +211,16 @@ export async function render() {
     fresh2.replaceChildren(...fresh.childNodes);
     if (fresh._bindTo) fresh._bindTo(fresh2);
     wireCharts(fresh2);
+    if (name === '') { const slot = document.createElement('div'); slot.className = 'lb-mobile'; fresh2.prepend(slot); mountLeaderboard(slot); }
   } catch (e) {
     if (seq !== renderSeq) return;
     document.getElementById('view').innerHTML = `<div class="card empty"><div class="big">⚠️</div>${esc(e.message)}</div>`;
   }
   loadAlerts();
+  mountLeaderboard(document.getElementById('lbSide'), true);
 }
 
 window.addEventListener('hashchange', render);
-window.addEventListener('mst:refresh', () => render());
+window.addEventListener('mst:refresh', () => { refreshLeaderboard(); render(); });
 initI18n();
 render().catch((e) => { console.error(e); toast(e.message, 'err'); });

@@ -92,14 +92,16 @@ function itemRow(it = {}) {
   const svc = S.services.find((s) => s._id === it.serviceId);
   const isUsd = svc && (svc.pricing === 'usd' || svc.pricing === 'usd_custom');
   const isCustom = svc && svc.pricing === 'usd_custom';
-  return `<div class="item-line" data-item>
+  const ovr = svc && svc.pricing === 'usd' && it.clientRate && Number(it.clientRate) !== Number(S.settings.clientRate);
+  return `<div class="item-line ${isCustom || ovr ? 'custom' : ''}" data-item ${ovr ? 'data-unlocked="1"' : ''}>
     <label class="field">সার্ভিস<select name="serviceId">${serviceOptions(it.serviceId)}</select></label>
     <label class="field ${isUsd ? '' : 'hide'}" data-usd>ডলার ($)<input name="usd" type="number" step="0.01" min="0" inputmode="decimal" value="${it.usd || ''}"></label>
-    <label class="field ${isCustom ? '' : 'hide'}" data-crate>রেট (৳/$)<input name="clientRate" type="number" step="0.01" min="50" inputmode="decimal" placeholder="যেমন 142" value="${it.pricing === 'usd_custom' ? it.clientRate : ''}"></label>
+    <label class="field ${isCustom || ovr ? '' : 'hide'}" data-crate>রেট (৳/$)<input name="clientRate" type="number" step="0.01" min="50" inputmode="decimal" placeholder="যেমন 142" value="${it.pricing === 'usd_custom' || ovr ? it.clientRate : ''}"></label>
     <label class="field ${isUsd ? '' : 'hide'}" data-usd>কোন ভ্যান্ডর থেকে<select name="vendorId">${vendorOptions(it.vendorId || (S.vendors.length === 1 ? S.vendors[0]._id : ''))}</select></label>
     <label class="field ${isUsd || !svc ? 'hide' : ''}" data-fixed style="grid-column: span 2">দাম (৳)<input name="price" type="number" step="1" min="0" inputmode="numeric" value="${it.pricing === 'fixed' ? it.price : ''}"></label>
     <button type="button" class="btn icon danger" data-act="rmItem" title="বাদ দিন" style="align-self:end">${icon('trash')}</button>
     <div class="calc-line" data-calc></div>
+    <button type="button" class="rate-unlock ${svc && svc.pricing === 'usd' ? '' : 'hide'}" data-act="unlockRate" data-unlockbtn></button>
   </div>`;
 }
 
@@ -183,7 +185,14 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         const sid = row.querySelector('[name=serviceId]').value; const svc = S.services.find((s) => s._id === sid);
         if (!svc) return null;
         if (svc.pricing === 'usd_custom') return { serviceId: sid, usd: Number(row.querySelector('[name=usd]').value), clientRate: Number(row.querySelector('[name=clientRate]').value), vendorId: row.querySelector('[name=vendorId]').value };
-        return svc.pricing === 'usd' ? { serviceId: sid, usd: Number(row.querySelector('[name=usd]').value), vendorId: row.querySelector('[name=vendorId]').value } : { serviceId: sid, price: Number(row.querySelector('[name=price]').value) };
+        if (svc.pricing === 'usd') {
+          const o = { serviceId: sid, usd: Number(row.querySelector('[name=usd]').value), vendorId: row.querySelector('[name=vendorId]').value };
+          const cr = Number(row.querySelector('[name=clientRate]').value);
+          if (row.dataset.unlocked === '1' && cr > 0) o.clientRate = cr;
+          else if (row.dataset.relocked === '1') o.clientRate = rate; // back to the default rate
+          return o;
+        }
+        return { serviceId: sid, price: Number(row.querySelector('[name=price]').value) };
       });
       let t;
       const recalc = () => {
@@ -191,13 +200,19 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
           const sid = row.querySelector('[name=serviceId]').value; const svc = S.services.find((s) => s._id === sid);
           const isUsd = svc && (svc.pricing === 'usd' || svc.pricing === 'usd_custom');
           const isCustom = svc && svc.pricing === 'usd_custom';
-          const r = isCustom ? Number(row.querySelector('[name=clientRate]').value) || 0 : rate;
-          row.classList.toggle('custom', !!isCustom);
+          const isStd = svc && svc.pricing === 'usd';
+          const unlocked = isStd && row.dataset.unlocked === '1';
+          const r = isCustom || unlocked ? Number(row.querySelector('[name=clientRate]').value) || 0 : rate;
+          row.classList.toggle('custom', !!(isCustom || unlocked));
           row.querySelectorAll('[data-usd]').forEach((x) => x.classList.toggle('hide', !isUsd));
-          row.querySelectorAll('[data-crate]').forEach((x) => x.classList.toggle('hide', !isCustom));
+          row.querySelectorAll('[data-crate]').forEach((x) => x.classList.toggle('hide', !(isCustom || unlocked)));
           row.querySelectorAll('[data-fixed]').forEach((x) => x.classList.toggle('hide', !svc || isUsd));
+          const ub = row.querySelector('[data-unlockbtn]');
+          ub.classList.toggle('hide', !isStd); ub.classList.toggle('on', !!unlocked);
+          ub.textContent = unlocked ? `🔓 বিশেষ রেট চালু · ডিফল্ট ৳${rate}-এ ফেরত যেতে চাপুন` : `🔒 ডিফল্ট ৳${rate}/$ · বিশেষ রেট দিতে আনলক করুন`;
           const u = Number(row.querySelector('[name=usd]').value) || 0;
-          row.querySelector('[data-calc]').innerHTML = isUsd && u ? (r ? `$${u} × ৳${r} = <b>${tk(u * r)}</b>` : 'এই ক্লায়েন্টের সাথে ঠিক করা রেট (৳/$) লিখুন') : '';
+          const tag = unlocked && r && r !== rate ? `<span class="rate-tag">বিশেষ রেট ৳${r}</span>` : '';
+          row.querySelector('[data-calc]').innerHTML = isUsd && u ? (r ? `$${u} × ৳${r} = <b>${tk(u * r)}</b> ${tag}` : (unlocked ? 'বিশেষ রেট (৳/$) লিখুন' : 'এই ক্লায়েন্টের সাথে ঠিক করা রেট (৳/$) লিখুন')) : '';
         });
         const items = readItems().filter(Boolean);
         const gross = items.reduce((a, i) => a + (i.usd ? i.usd * (i.clientRate || rate) : i.price || 0), 0);
@@ -213,6 +228,12 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         const a = e.target.closest('[data-act]'); if (!a) return;
         const act = a.dataset.act;
         if (act === 'addItem') { m.querySelector('#items').insertAdjacentHTML('beforeend', itemRow()); recalc(); }
+        if (act === 'unlockRate') {
+          const row = a.closest('[data-item]'); const inp = row.querySelector('[name=clientRate]');
+          if (row.dataset.unlocked === '1') { delete row.dataset.unlocked; row.dataset.relocked = '1'; inp.value = ''; }
+          else { row.dataset.unlocked = '1'; delete row.dataset.relocked; inp.value = ''; inp.placeholder = `যেমন ${rate - 10}`; recalc(); inp.focus(); }
+          recalc();
+        }
         if (act === 'rmItem') { if (m.querySelectorAll('[data-item]').length > 1) a.closest('[data-item]').remove(); recalc(); }
         if (act === 'newClient') { const box = m.querySelector('#newClientBox'); box.classList.toggle('hide'); if (!box.classList.contains('hide')) { sel.value = ''; box.querySelector('input').focus(); } }
         if (act === 'save') {
@@ -261,7 +282,7 @@ export async function openSaleDrawer(id) {
         <div class="small muted">${esc(s.client.pageName || '')} ${s.client.phone ? '· ' + esc(s.client.phone) : ''} ${s.client.pageLink ? `· <a href="${esc(s.client.pageLink)}" target="_blank" rel="noopener">পেজ</a>` : ''}</div></div>${statusChip(s.status)}</div>
       <div class="row small muted">${dateFmt(s.date)} · <i class="dot" style="background:${s.teamColor}"></i> ${esc(s.teamName)} ${s.members.length ? '· ' + esc(s.members.map((m) => `${m.name} ${m.pct}%`).join(', ')) : ''} ${s.endDate ? `· শেষ ${dateFmt(s.endDate)}` : ''}</div>
       <table class="t"><thead><tr><th>সার্ভিস</th><th class="num">হিসাব</th><th class="num">দাম</th>${ceo ? '<th class="num">খরচ</th>' : ''}</tr></thead><tbody>
-        ${s.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="num small">${i.usd ? `$${i.usd} × ৳${i.clientRate}${ceo ? `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')} @ ৳${i.vendorRate}</div>` : `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')}</div>`}` : 'ফিক্সড'}</td><td class="num">${tk(i.price)}</td>${ceo ? `<td class="num">${tk(i.cost)}</td>` : ''}</tr>`).join('')}
+        ${s.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="num small">${i.usd ? `$${i.usd} × ৳${i.clientRate}${i.rateOverride ? '<span class="rate-tag">বিশেষ রেট</span>' : ''}${ceo ? `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')} @ ৳${i.vendorRate}</div>` : `<div class="tiny faint">${esc((S.vendors.find((v) => v._id === i.vendorId) || {}).name || '')}</div>`}` : 'ফিক্সড'}</td><td class="num">${tk(i.price)}</td>${ceo ? `<td class="num">${tk(i.cost)}</td>` : ''}</tr>`).join('')}
       </tbody><tfoot>
         ${s.discount ? `<tr><td colspan="2">ডিসকাউন্ট <span class="small muted">${esc(s.discountReason || '')}</span></td><td class="num">−${tk(s.discount)}</td>${ceo ? '<td></td>' : ''}</tr>` : ''}
         <tr><td colspan="2">মোট</td><td class="num">${tk(s.total)}</td>${ceo ? `<td class="num">${tk(s.cost)}</td>` : ''}</tr></tfoot></table>
