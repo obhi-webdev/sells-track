@@ -212,9 +212,10 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
     ${editing ? '' : `<section class="sf-sec sf-smsq ${S.settings.smsReady ? '' : 'off'}">
       <div class="sf-sms-row">
         <span class="sf-sms-ic">${icon('send')}</span>
-        <div class="grow"><b>ক্লায়েন্টকে SMS পাঠাবেন?</b><small id="smsTo">${S.settings.smsReady ? 'হ্যাঁ দিলে সাবমিট করার সাথে সাথে ইনভয়েসের SMS (মোট, পরিশোধ, বাকি আর লিংক) ক্লায়েন্টের নাম্বারে যাবে' : 'SMS এখনো চালু হয়নি — CEO সেটিংস → SMS থেকে চালু করলে এখান থেকে পাঠানো যাবে'}</small></div>
-        <input type="hidden" name="sendSms" value="">
-        <div class="seg" id="smsSeg"><button type="button" data-sms="0" class="on">না</button><button type="button" data-sms="1" ${S.settings.smsReady ? '' : 'disabled'}>হ্যাঁ</button></div>
+        <div class="grow"><b>ক্লায়েন্টকে SMS পাঠাবেন?${S.settings.smsInvoiceAlways ? ' <span class="chip">বাধ্যতামূলক</span>' : ''}</b><small id="smsTo">${S.settings.smsInvoiceAlways ? 'CEO চালু করে রেখেছেন — প্রতিটা নতুন ইনভয়েসের SMS নিজে থেকে ক্লায়েন্টের নাম্বারে যাবে' : S.settings.smsReady ? 'হ্যাঁ দিলে সাবমিট করার সাথে সাথে ইনভয়েসের SMS (মোট, পরিশোধ, বাকি আর লিংক) ক্লায়েন্টের নাম্বারে যাবে' : 'SMS এখনো চালু হয়নি — CEO সেটিংস → SMS থেকে চালু করলে এখান থেকে পাঠানো যাবে'}</small></div>
+        <input type="hidden" name="sendSms" value="${S.settings.smsInvoiceAlways ? '1' : ''}">
+        ${S.settings.smsInvoiceAlways ? `<div class="seg" id="smsSeg" title="CEO বাধ্যতামূলক করেছেন"><button type="button" disabled>না</button><button type="button" class="on" disabled>🔒 হ্যাঁ</button></div>`
+          : `<div class="seg" id="smsSeg"><button type="button" data-sms="0" class="on">না</button><button type="button" data-sms="1" ${S.settings.smsReady ? '' : 'disabled'}>হ্যাঁ</button></div>`}
       </div></section>`}
     <div class="sf-sum">
       <div><small>মোট বিল <span id="bandPrev"></span></small><b class="num" id="totalPrev">৳0</b></div>
@@ -495,6 +496,10 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
               if (editing) toast('সেল আপডেট হয়েছে', 'ok');
               close();
               if (onSaved) onSaved(out);
+              if (!editing && out.sms) {
+                if (out.sms.ok) toast(`✓ SMS পাঠানো হয়েছে${out.sms.to ? ' — ' + out.sms.to : ''}`, 'ok', 4500);
+                else toast(`SMS যায়নি: ${out.sms.error || ''}`, 'err', 7000);
+              }
               if (!editing) savedModal(out);
             } catch (err) { errToast(err); }
           });

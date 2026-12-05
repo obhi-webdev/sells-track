@@ -152,7 +152,10 @@ async function smsSettings(box) {
     <p class="small muted">পেমেন্ট কনফার্মেশন, ইনভয়েস আর ঈদ/অফারের SMS — সব আপনার মাস্কিং SMS দিয়ে যাবে। সব ইতিহাস আর ক্যাম্পেইন <a href="#/sms">SMS রুমে</a>।</p>
     <form id="smsF" class="form-grid" style="margin-top:8px">
       <label class="field">SMS কোম্পানি<select name="provider">${Object.entries(c.presets).map(([k, v]) => `<option value="${k}" ${c.provider === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-      <div class="field small muted">নতুন সেল/ইনভয়েসে "SMS পাঠাবেন? হ্যাঁ" দিলে শুধু ইনভয়েস SMS (ধন্যবাদ সহ) যায়। পেমেন্ট SMS শুধু আপনি নিজে পাঠালে যায়।</div>
+      <label class="field">নতুন ইনভয়েসের SMS<select name="invoiceMode">
+        <option value="optional" ${c.invoiceMode !== 'always' ? 'selected' : ''}>টিম নিজে ঠিক করবে (হ্যাঁ / না)</option>
+        <option value="always" ${c.invoiceMode === 'always' ? 'selected' : ''}>সবসময় যাবে — বাধ্যতামূলক, কেউ বন্ধ করতে পারবে না</option></select>
+        <span class="hint">পেমেন্ট SMS শুধু কেউ নিজে পাঠালে যায়</span></label>
       <label class="field">API Key<input name="apiKey" value="${esc(c.apiKey)}" placeholder="${c.hasKey ? '' : 'SMS প্যানেল থেকে API key'}" autocomplete="off"></label>
       <label class="field sms-reve ${c.provider === 'reve' ? '' : 'hide'}">Secret Key <span class="hint">REVE → Client → HTTP Profile → MOAS_BD → view</span><input name="secretKey" value="${esc(c.secretKey)}" placeholder="${c.hasSecret ? '' : 'REVE প্যানেল থেকে Secret key'}" autocomplete="off"></label>
       <label class="field">Sender ID (মাস্কিং নাম)<input name="senderId" value="${esc(c.senderId)}" placeholder="যেমন MOAS BD."></label>

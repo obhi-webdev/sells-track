@@ -76,11 +76,11 @@ export const myTeam = () => (isTeam() ? teamById(S.user.teamId) : null);
 export const monthClosed = (m) => S.closedMonths.includes(m);
 
 // ---------- toast ----------
-export function toast(msg, type = '') {
+export function toast(msg, type = '', ms = 0) {
   const el = document.createElement('div');
   el.className = `toast ${type}`; el.textContent = msg;
   document.getElementById('toasts').appendChild(el);
-  setTimeout(() => el.remove(), type === 'err' ? 5000 : 2800);
+  setTimeout(() => el.remove(), ms || (type === 'err' ? 5000 : 2800));
 }
 export const errToast = (e) => toast(e.message || String(e), 'err');
 
