@@ -154,7 +154,9 @@ async function smsSettings(box) {
       <label class="field">SMS কোম্পানি<select name="provider">${Object.entries(c.presets).map(([k, v]) => `<option value="${k}" ${c.provider === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
       <label class="field">পেমেন্ট SMS কখন যাবে<select name="trigger"><option value="manual" ${c.trigger === 'manual' ? 'selected' : ''}>আমি টিক দিলে তবেই (সাজেস্টেড)</option><option value="verified" ${c.trigger === 'verified' ? 'selected' : ''}>প্রতিটা পেমেন্ট ভেরিফাই হলে নিজে থেকে</option><option value="added" ${c.trigger === 'added' ? 'selected' : ''}>প্রতিটা পেমেন্ট এন্ট্রি দিলেই নিজে থেকে</option></select></label>
       <label class="field">API Key<input name="apiKey" value="${esc(c.apiKey)}" placeholder="${c.hasKey ? '' : 'SMS প্যানেল থেকে API key'}" autocomplete="off"></label>
-      <label class="field">Sender ID (মাস্কিং নাম)<input name="senderId" value="${esc(c.senderId)}" placeholder="যেমন MOAS BD"></label>
+      <label class="field sms-reve ${c.provider === 'reve' ? '' : 'hide'}">Secret Key <span class="hint">REVE → Client → HTTP Profile → MOAS_BD → view</span><input name="secretKey" value="${esc(c.secretKey)}" placeholder="${c.hasSecret ? '' : 'REVE প্যানেল থেকে Secret key'}" autocomplete="off"></label>
+      <label class="field">Sender ID (মাস্কিং নাম)<input name="senderId" value="${esc(c.senderId)}" placeholder="যেমন MOAS BD."></label>
+      <label class="field full sms-reve ${c.provider === 'reve' ? '' : 'hide'}">REVE API URL <span class="hint">সাধারণত বদলাতে হয় না</span><input name="reveUrl" value="${esc(c.provider === 'reve' && /revesms|sendtext/i.test(c.url) ? c.url : c.reveUrl)}"></label>
       <div class="full sms-custom ${c.provider === 'custom' ? '' : 'hide'}">
         <div class="form-grid">
           <label class="field full">API URL <span class="hint">{number} {message} {key} {sender} বসিয়ে দিন</span><input name="url" value="${esc(c.url)}" placeholder="https://example.com/api/send?api_key={key}&to={number}&sender={sender}&message={message}"></label>
@@ -177,19 +179,21 @@ async function smsSettings(box) {
     box.querySelector('#smsPrev').textContent = msg;
     box.querySelector('#smsCount').textContent = `${pc.n} অক্ষর · ${pc.parts}টা SMS${pc.uni ? ' (বাংলা/ইমোজি থাকলে প্রতি SMS ৭০ অক্ষর)' : ''}`;
     box.querySelector('.sms-custom').classList.toggle('hide', f.provider.value !== 'custom');
+    box.querySelectorAll('.sms-reve').forEach((el) => el.classList.toggle('hide', f.provider.value !== 'reve'));
   };
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
   box.querySelector('#smsOn').addEventListener('change', (e) => { e.target.parentElement.querySelector('b').textContent = e.target.checked ? 'চালু' : 'বন্ধ'; });
+  const payload = () => { const d = formData(f); if (d.provider === 'reve') d.url = d.reveUrl || c.reveUrl; delete d.reveUrl; return { ...d, enabled: box.querySelector('#smsOn').checked }; };
   box.addEventListener('click', async (e) => {
     const ph = e.target.closest('[data-ph]');
     if (ph) { const ta = f.template; const i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + ph.dataset.ph + ta.value.slice(i); ta.focus(); upd(); return; }
     if (e.target.closest('[data-reset]')) { f.template.value = c.defaultTemplate; upd(); return; }
     const sv = e.target.closest('[data-sms-save]');
-    if (sv) return withBusy(sv, async () => { try { await put('/api/sms', { ...formData(f), enabled: box.querySelector('#smsOn').checked }); toast('SMS সেটিংস সেভ হয়েছে', 'ok'); smsSettings(box); } catch (err) { errToast(err); } });
+    if (sv) return withBusy(sv, async () => { try { await put('/api/sms', payload()); toast('SMS সেটিংস সেভ হয়েছে', 'ok'); smsSettings(box); } catch (err) { errToast(err); } });
     const ts = e.target.closest('[data-sms-test]');
     if (ts) return withBusy(ts, async () => {
       try {
-        await put('/api/sms', { ...formData(f), enabled: box.querySelector('#smsOn').checked });
+        await put('/api/sms', payload());
         await post('/api/sms/test', { phone: box.querySelector('#smsTestNo').value, message: sample(f.template.value) });
         toast('টেস্ট SMS পাঠানো হয়েছে — ফোন চেক করুন', 'ok'); smsSettings(box);
       } catch (err) { errToast(err); smsSettings(box); }

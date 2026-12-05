@@ -1,6 +1,6 @@
 {
   "name": "moas-sales-track",
-  "version": "1.0.0",
+  "version": "1.14.0",
   "private": true,
   "description": "MOAS BD Sales Track — CEO portal + team portals",
   "main": "server.js",
