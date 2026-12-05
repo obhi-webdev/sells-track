@@ -893,3 +893,9 @@ td.row-acts { width: 44px; text-align: right; }
 .saved-note.bad { background: #FEF2F2; color: #B91C1C; }
 @media screen and (max-width: 600px) { .sf-sms-row { flex-wrap: wrap; } .sf-sms-row .seg { margin-left: 52px; } }
 .sf-sms-row small b { display: inline; font-size: inherit; color: #166534; }
+
+/* SMS test box — always visible, full width on phones */
+.sms-testbox { margin-top: 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; background: var(--surface-2); display: grid; gap: 8px; }
+.sms-testrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.sms-testrow input { flex: 1 1 200px; min-width: 180px; }
+.sms-testrow .btn { flex: 0 0 auto; }

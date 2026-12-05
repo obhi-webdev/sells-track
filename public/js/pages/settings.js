@@ -169,8 +169,9 @@ async function smsSettings(box) {
       <div class="full sms-preview"><small>ক্লায়েন্ট যা পাবে (উদাহরণ)</small><div id="smsPrev"></div></div>
       <label class="field full">ইনভয়েস SMS <span class="hint">সেল থেকে "SMS-এ ইনভয়েস" চাপলে যায় · {name} {invoice} {total} {paid} {due} {link}</span><textarea name="invoiceTemplate" rows="2">${esc(c.invoiceTemplate)}</textarea></label>
     </form>
-    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn primary" data-sms-save>${icon('check')} সেভ</button>
-      <span class="grow"></span><input id="smsTestNo" placeholder="টেস্টের জন্য আপনার নাম্বার" style="max-width:220px" inputmode="tel"><button class="btn" data-sms-test>টেস্ট SMS পাঠান</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-sms-save>${icon('check')} সেভ</button></div>
+    <div class="sms-testbox"><label for="smsTestNo"><b>টেস্ট SMS</b> <span class="small muted">যে নাম্বারে টেস্ট যাবে (যেমন 01XXXXXXXXX)</span></label>
+      <div class="sms-testrow"><input id="smsTestNo" type="tel" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX"><button class="btn" data-sms-test>${icon('send')} টেস্ট পাঠান</button></div></div>
     <details class="sms-log" ${c.log.length ? '' : 'hidden'}><summary>শেষ ${c.log.length}টা SMS</summary>
       ${c.log.map((l) => `<div class="sms-row ${l.ok ? 'ok' : 'bad'}"><span>${l.ok ? '✓' : '✕'}</span><div class="grow"><b>${esc(l.client || l.kind || '')}</b> <small>${esc(l.to || '')} · ${esc(String(l.at || '').slice(0, 16).replace('T', ' '))}</small><div class="small muted">${esc(l.ok ? l.message : l.result)}</div></div></div>`).join('')}</details>`;
   const f = box.querySelector('#smsF');
