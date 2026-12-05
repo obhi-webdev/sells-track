@@ -1,7 +1,9 @@
 import { S, get, post, put, esc, icon, toast, errToast, isCeo, isStaff, isTeam, myTeam, monthName, teamOptions, bind, formData } from './ui.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { salesPage, openSaleForm, invoicePage } from './pages/sales.js';
-import { clientsPage, leadsPage } from './pages/clients.js';
+import { clientsPage } from './pages/clients.js';
+import { leadsPage } from './pages/leads.js';
+import { ceoAiPage } from './pages/ceoai.js';
 import { paymentsPage, refundsPage, targetsPage, budgetPage, approvalsPage } from './pages/money.js';
 import { reportsPage, printPage } from './pages/reports.js';
 import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
@@ -15,7 +17,8 @@ const ROUTES = {
   '': { page: dashboardPage, title: 'ড্যাশবোর্ড' },
   sales: { page: salesPage, title: 'সেলস' },
   clients: { page: clientsPage, title: 'ক্লায়েন্ট' },
-  leads: { page: leadsPage, title: 'লিড পাইপলাইন' },
+  leads: { page: leadsPage, title: 'লিড রুম' },
+  ai: { page: ceoAiPage, title: 'CEO AI', ceo: true },
   payments: { page: paymentsPage, title: 'পেমেন্ট', staff: true },
   refunds: { page: refundsPage, title: 'রিফান্ড রুম' },
   targets: { page: targetsPage, title: 'টার্গেট ও বোনাস' },
@@ -37,8 +40,8 @@ function navFor() {
   const r = S.user.role;
   const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
   if (r === 'ceo') return [
-    ['', [L('', 'home', 'ওভারভিউ'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড পাইপলাইন'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
+    ['', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
     ['ম্যানেজমেন্ট', [L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
@@ -48,7 +51,7 @@ function navFor() {
     ['', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
-    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড পাইপলাইন')]],
+    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম')]],
     ['টিম', [L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
   ];
 }

@@ -108,11 +108,6 @@ function itemRow(it = {}) {
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hue = (n) => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
 const bnDigits = (v) => String(v || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
-const AI_EXAMPLES = [
-  'ইউনিক ৫,০০০ টাকার কাজ দিয়েছে, পুরো টাকা সিটি ব্যাংকে পেমেন্ট করেছে',
-  'Rahim bhai 50 dollar boost, bKash e 3000 advance dilo',
-  'Karim Store logo design 3k, baki 1000, Nagad',
-];
 
 export async function openSaleForm({ sale = null, clientId = '', leadId = '', onSaved } = {}) {
   if (S.user.role === 'accounts') return toast('Accounts সেল এন্ট্রি দিতে পারে না', 'err');
@@ -124,17 +119,8 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
   const pm = S.settings.paymentMethods || [];
   const teamSelect = isCeo() && !editing ? `<label class="field">কোন টিমের সেল<select name="teamId">${S.teams.filter((t) => t.active !== false).map((t) => `<option value="${t._id}" ${t._id === teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : '';
   const sec = (n, title, sub, inner, extra = '') => `<section class="sf-sec" ${extra}><div class="sf-sec-h"><span class="sf-num">${n}</span><div><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ''}</div></div>${inner}</section>`;
-  const aiBox = editing ? '' : `<aside class="sf-ai">
-      <div class="ai-card">
-        <div class="ai-head"><span class="ai-spark">✨</span><div><b>স্মার্ট এন্ট্রি</b><small>যেমন মুখে বলেন তেমন লিখুন — ফর্ম নিজে পূরণ হবে</small></div><span class="ai-badge">AI</span></div>
-        <div class="ai-input"><textarea id="aiText" rows="4" placeholder="যেমন: সুমন ভাই ৫,০০০ টাকার কাজ দিয়েছে, পুরো টাকা সিটি ব্যাংকে পেমেন্ট করেছে"></textarea>
-          ${'webkitSpeechRecognition' in window || 'SpeechRecognition' in window ? `<button type="button" class="ai-mic" data-act="aiMic" title="বলে লিখুন">🎤</button>` : ''}</div>
-        <div class="ai-ex">${AI_EXAMPLES.map((x) => `<button type="button" data-act="aiEx">${esc(x)}</button>`).join('')}</div>
-        <button type="button" class="btn primary ai-go" data-act="aiFill">✨ ফর্ম পূরণ করুন <kbd>Ctrl ↵</kbd></button>
-        <div id="aiOut" class="ai-out"></div>
-      </div>
-    </aside>`;
-  const body = `<div class="sf ${editing ? 'no-ai' : ''}">${aiBox}
+  const aiBox = ''; // smart entry box removed on request
+  const body = `<div class="sf no-ai ${editing ? 'editing' : ''}">${aiBox}
   <form id="saleForm" class="sf-main">
     ${sec('১', 'ক্লায়েন্ট', 'নাম, পেজ বা ফোন লিখে খুঁজুন — না পেলে নতুন যোগ করুন', `
       ${teamSelect ? `<div class="form-grid" style="margin-bottom:10px">${teamSelect}</div>` : ''}
