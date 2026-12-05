@@ -30,7 +30,7 @@ export async function salesPage(el, { query }) {
       <select id="fSvc"><option value="">সব সার্ভিস</option>${[...new Set(S.services.map((x) => x.category))].map((c) => `<option>${esc(c)}</option>`).join('')}</select>
     </div>
     <div class="table-wrap"><table class="t cards"><thead><tr>
-      <th>তারিখ</th><th>ক্লায়েন্ট</th><th>সার্ভিস</th>${showTeam ? '<th>টিম</th>' : ''}<th>কে</th><th class="num">মোট</th><th class="num">পেমেন্ট</th><th>মার্জিন</th>${isCeo() ? '<th class="num">Profit</th>' : ''}<th>স্ট্যাটাস</th>
+      <th>তারিখ</th><th>ক্লায়েন্ট</th><th>সার্ভিস</th>${showTeam ? '<th>টিম</th>' : ''}<th>কে</th><th class="num">মোট</th><th class="num">পেমেন্ট</th><th>মার্জিন</th>${isCeo() ? '<th class="num">Profit</th>' : ''}<th>স্ট্যাটাস</th><th></th>
     </tr></thead><tbody id="rows"></tbody></table></div>
   </div>`;
   const in3 = new Date(Date.now() + 3 * 864e5 + 6 * 36e5).toISOString().slice(0, 10);
@@ -67,12 +67,14 @@ export async function salesPage(el, { query }) {
         <td data-l="মার্জিন">${bandChip(s.band)}</td>
         ${isCeo() ? `<td data-l="Profit" class="num">${tk(s.profit)}<div class="tiny faint">${pct(s.margin, 1)}</div></td>` : ''}
         <td data-l="স্ট্যাটাস">${statusChip(s.status)}</td>
-      </tr>`).join('') : `<tr><td colspan="10"><div class="empty"><div class="big">🔍</div>কোনো সেল পাওয়া যায়নি</div></td></tr>`;
+        <td class="row-acts"><button class="wa-mini" data-wa="${s._id}" title="WhatsApp-এ ইনভয়েস পাঠান">${icon('whatsapp')}</button></td>
+      </tr>`).join('') : `<tr><td colspan="11"><div class="empty"><div class="big">🔍</div>কোনো সেল পাওয়া যায়নি</div></td></tr>`;
   }
   mount(el, html, {
     new: () => openSaleForm({ onSaved: refresh }),
     open: (r) => openSaleDrawer(r.dataset.id),
   }, (root) => {
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-wa]'); if (!b) return; e.preventDefault(); e.stopPropagation(); sendInvoiceWA(b.dataset.wa); }, true);
     if (query.due) root.querySelector('#fStatus').value = 'due';
     if (query.renewals) root.querySelector('#fStatus').value = 'renew';
     if (query.type) root.querySelector('#fType').value = query.type;
@@ -116,6 +118,27 @@ function itemRow(it = {}) {
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hue = (n) => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
 const bnDigits = (v) => String(v || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+
+// Open the client's WhatsApp with a ready invoice message + link (no copy-paste).
+export async function sendInvoiceWA(saleId) {
+  const w = window.open('about:blank', '_blank'); // open now so the browser doesn't block it
+  try {
+    const inv = await get(`/api/sales/${saleId}/invoice`);
+    if (!inv.waPhone) { if (w) w.close(); return toast('ক্লায়েন্টের WhatsApp নাম্বার নেই — ক্লায়েন্টের প্রোফাইলে নাম্বার যোগ করুন', 'err'); }
+    const url = `https://wa.me/${inv.waPhone}?text=${encodeURIComponent(inv.waText)}`;
+    if (w) w.location.href = url; else window.location.href = url;
+  } catch (e) { if (w) w.close(); errToast(e); }
+}
+function savedModal(out) {
+  modal({
+    title: '🎉 সেল সেভ হয়েছে',
+    body: `<div class="saved-box"><div class="saved-ic">${icon('check')}</div>
+      <b>${esc((out.client && out.client.name) || '')}</b><span>মোট ${tk(out.total)} · ${out.due > 0 ? `বাকি ${tk(out.due)}` : 'সম্পূর্ণ পরিশোধিত'}</span>
+      <p>ক্লায়েন্টকে এখনই ইনভয়েস পাঠিয়ে দিন — এক ক্লিকে WhatsApp খুলবে, মেসেজ আর লিংক রেডি থাকবে।</p></div>`,
+    foot: `<button class="btn" data-close>পরে</button><a class="btn" href="#/invoice/${out._id}" data-close>${icon('eye')} ইনভয়েস দেখুন</a><button class="btn wa-primary" data-wa>${icon('whatsapp')} WhatsApp-এ পাঠান</button>`,
+    onMount: (m, close) => { m.querySelector('[data-wa]').onclick = () => { sendInvoiceWA(out._id); close(); }; },
+  });
+}
 
 export async function openSaleForm({ sale = null, clientId = '', leadId = '', onSaved } = {}) {
   if (S.user.role === 'accounts') return toast('Accounts সেল এন্ট্রি দিতে পারে না', 'err');
@@ -441,9 +464,10 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
                 payload.payment = { amount: d.p_amount, method: d.p_method, trxId: d.p_trxId, date: d.date, proof: file ? await uploadImage(file) : '' };
               }
               const out = editing ? await put('/api/sales/' + sale._id, payload) : await post('/api/sales', payload);
-              toast(editing ? 'সেল আপডেট হয়েছে' : `🎉 সেল সেভ হয়েছে — ${tk(out.total)}`, 'ok');
+              if (editing) toast('সেল আপডেট হয়েছে', 'ok');
               close();
               if (onSaved) onSaved(out);
+              if (!editing) savedModal(out);
             } catch (err) { errToast(err); }
           });
         }
@@ -459,7 +483,6 @@ export async function openSaleDrawer(id) {
   const ceo = isCeo(); const staff = isStaff();
   const canEdit = S.user.role !== 'accounts' && (!monthClosed(s.date.slice(0, 7)) || ceo);
   const pm = S.settings.paymentMethods || [];
-  const wa = s.client.phone ? `https://wa.me/88${String(s.client.phone).replace(/\D/g, '').slice(-11)}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${s.client.name}, MOAS BD থেকে আপনার ইনভয়েস: মোট ${tk(s.total)}, পরিশোধ ${tk(s.paid)}, বাকি ${tk(s.due)}। ধন্যবাদ!`)}` : '';
   const body = `
     <div class="stack">
       <div class="row between"><div><h2>${esc(s.client.name)} ${s.isNew ? '<span class="chip accent">নতুন ক্লায়েন্ট</span>' : '<span class="chip">পুরাতন ক্লায়েন্ট</span>'}</h2>
@@ -480,6 +503,7 @@ export async function openSaleDrawer(id) {
       <div><div class="row between"><h3>পেমেন্ট</h3></div>
         ${s.payments.length ? s.payments.map((p) => `<div class="list-item"><span class="avatar">${icon('card')}</span><div class="grow"><b class="num">${tk(p.amount)}</b> <span class="small muted">${esc(p.method)} · ${dateFmt(p.date)}</span><div class="tiny muted">${p.trxId ? 'TrxID: ' + esc(p.trxId) : ''} ${p.proof ? `· <a href="${esc(p.proof)}" target="_blank">স্ক্রিনশট</a>` : ''}</div></div>
           ${p.verified ? '<span class="chip good">ভেরিফাইড</span>' : staff ? `<button class="btn sm" data-act="verify" data-id="${p._id}">${icon('check')} ভেরিফাই</button>` : '<span class="chip warn">ভেরিফাই বাকি</span>'}
+          ${p.smsSentAt ? '<span class="chip" title="ক্লায়েন্টকে কনফার্মেশন SMS গেছে">SMS ✓</span>' : staff ? `<button class="btn sm ghost" data-act="sms" data-id="${p._id}" title="${p.smsError ? 'আগের চেষ্টা: ' + esc(p.smsError) : 'ক্লায়েন্টকে কনফার্মেশন SMS পাঠান'}">SMS</button>` : ''}
           ${(staff || (!p.verified && canEdit)) ? `<button class="btn sm icon ghost danger" data-act="delPay" data-id="${p._id}" title="মুছুন">${icon('trash')}</button>` : ''}</div>`).join('') : '<div class="small muted">এখনো কোনো পেমেন্ট নেই</div>'}
         ${s.due > 0 && S.user.role !== 'accounts' || (s.due > 0 && staff) ? `<form id="payForm" class="card" style="margin-top:10px;background:var(--surface-2);box-shadow:none"><div class="form-grid">
           <label class="field">টাকা<input name="amount" type="number" value="${s.due}" min="1" max="${s.due}"></label>
@@ -493,7 +517,7 @@ export async function openSaleDrawer(id) {
     </div>`;
   const foot = `
     <a class="btn" href="#/invoice/${s._id}" target="_blank">${icon('print')} ইনভয়েস</a>
-    ${wa ? `<a class="btn" href="${wa}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a>` : ''}
+    <button class="btn wa-primary" data-act="wa">${icon('whatsapp')} WhatsApp-এ ইনভয়েস</button>
     ${S.user.role !== 'accounts' && s.paid - s.refunded > 0 ? `<button class="btn" data-act="refund">${icon('undo')} রিফান্ড</button>` : ''}
     ${canEdit ? `<button class="btn" data-act="edit">${icon('edit')} এডিট</button><button class="btn danger" data-act="delete">${icon('trash')}</button>` : ''}`;
   modal({
@@ -502,9 +526,11 @@ export async function openSaleDrawer(id) {
       m.addEventListener('click', async (e) => {
         const a = e.target.closest('[data-act]'); if (!a) return;
         e.preventDefault();
+        if (a.dataset.act === 'wa') return sendInvoiceWA(s._id);
         try {
           const act = a.dataset.act;
           if (act === 'verify') { await put(`/api/payments/${a.dataset.id}/verify`, {}); toast('ভেরিফাইড ✓', 'ok'); close(); openSaleDrawer(id); refresh(); }
+          if (act === 'sms') { await withBusy(a, async () => { await post(`/api/payments/${a.dataset.id}/sms`, {}); }); toast('SMS পাঠানো হয়েছে ✓', 'ok'); close(); openSaleDrawer(id); }
           if (act === 'delPay') { if (!(await confirmBox('এই পেমেন্টটা মুছে ফেলবেন?'))) return; await del('/api/payments/' + a.dataset.id); close(); openSaleDrawer(id); refresh(); }
           if (act === 'addPay') {
             await withBusy(a, async () => {
@@ -545,9 +571,7 @@ export function openRefundForm(s) {
 // ======================= INVOICE =======================
 export async function invoicePage(el, { arg }) {
   const inv = await get(`/api/sales/${arg}/invoice`);
-  const wa = String(inv.client.phone || '').replace(/\D/g, '');
-  const waNum = /^01\d{9}$/.test(wa) ? '88' + wa : wa;
-  const msg = `আসসালামু আলাইকুম ${inv.client.name || ''},\nMOAS BD থেকে আপনার ইনভয়েস ${inv.no}\nমোট: ৳${Math.round(inv.total).toLocaleString('en-IN')} · পরিশোধিত: ৳${Math.round(inv.paid).toLocaleString('en-IN')} · বাকি: ৳${Math.round(inv.due).toLocaleString('en-IN')}\n\nইনভয়েস দেখুন ও ভেরিফাই করুন:\n${inv.url}\n\nধন্যবাদ 🙏`;
+  const waNum = inv.waPhone; const msg = inv.waText;
   el.innerHTML = `
   <div class="inv-bar no-print">
     <a class="ib" href="#/sales" title="ফিরে যান">${icon('back')}<span>ফিরে যান</span></a>

@@ -805,3 +805,31 @@ td.neg { color: #DC2626; }
 .item-line.unit { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.2fr) 36px; }
 .item-line.unit.multi { grid-template-columns: minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, 1.2fr) 36px; }
 @media screen and (max-width: 860px) { .item-line.unit, .item-line.unit.multi { grid-template-columns: 1fr 1fr; } .item-line.unit > .field:first-child { grid-column: 1 / -1; } }
+
+/* ===== WhatsApp invoice + SMS (v11) ===== */
+.btn.wa-primary { background: #16A34A; border-color: #16A34A; color: #fff; }
+.btn.wa-primary:hover { background: #15803D; }
+.wa-mini { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: #16A34A; display: grid; place-items: center; cursor: pointer; }
+.wa-mini svg { width: 17px; height: 17px; }
+.wa-mini:hover { background: #F0FDF4; border-color: #86EFAC; }
+td.row-acts { width: 44px; text-align: right; }
+.saved-box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px 2px; }
+.saved-ic { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #DCFCE7; color: #16A34A; margin-bottom: 6px; }
+.saved-ic svg { width: 28px; height: 28px; stroke-width: 2.4; }
+.saved-box b { font-size: 1.1rem; } .saved-box span { color: var(--muted); font-size: .92rem; } .saved-box p { margin: 10px 0 0; font-size: .9rem; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: .9rem; }
+.switch input { display: none; }
+.switch span { width: 42px; height: 24px; border-radius: 99px; background: var(--border); position: relative; transition: background .15s; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+.switch input:checked + span { background: #16A34A; }
+.switch input:checked + span::after { transform: translateX(18px); }
+.ph-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ph-chips .chip { cursor: pointer; font-family: ui-monospace, monospace; font-size: .78rem; }
+.sms-preview { padding: 12px 14px; border-radius: 14px 14px 14px 4px; background: var(--surface-2); border: 1px solid var(--border); max-width: 520px; }
+.sms-preview small { display: block; font-size: .72rem; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+.sms-preview div { font-size: .92rem; white-space: pre-wrap; }
+.sms-log { margin-top: 14px; } .sms-log summary { cursor: pointer; font-weight: 650; font-size: .9rem; }
+.sms-row { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.sms-row > span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; flex: none; }
+.sms-row.ok > span { background: #DCFCE7; color: #16A34A; } .sms-row.bad > span { background: #FEE2E2; color: #DC2626; }
+.sms-row small { color: var(--muted); }

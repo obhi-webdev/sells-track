@@ -92,6 +92,7 @@ export async function settingsPage(el) {
       <form id="co" class="form-grid" style="margin-top:10px">${[['name', 'নাম'], ['tagline', 'ট্যাগলাইন'], ['address', 'ঠিকানা'], ['phone', 'ফোন'], ['email', 'ইমেইল'], ['site', 'ওয়েবসাইট']].map(([k, l]) => `<label class="field">${l}<input name="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</form>
       <label class="field full" style="margin-top:12px">ইনভয়েসের শর্তাবলি <span class="hint">প্রতি লাইনে একটা শর্ত · **লেখা** দিলে বোল্ড হবে</span><textarea id="invTerms" rows="9">${esc(st.invoiceTerms || '')}</textarea></label>
       <button class="btn primary" data-act="saveCo" style="margin-top:12px">সেভ</button></div>
+    <div class="card span2" id="smsCard"><h2>${icon('send', 'ico')} SMS — পেমেন্ট কনফার্মেশন</h2><div class="small muted">লোড হচ্ছে…</div></div>
     <div class="card"><h2>${icon('lock', 'ico')} মাস লক</h2><p class="small muted">লক করা মাসে টিম আর এন্ট্রি বদলাতে পারবে না। PDF রিপোর্ট নেওয়ার আগে লক করুন।</p>
       ${recent.map((m) => { const closed = (months.find((x) => x._id === m) || {}).closed; return `<div class="list-item"><div class="grow">${monthName(m)}</div>${closed ? '<span class="chip">লক</span>' : ''}<button class="btn sm" data-act="${closed ? 'open' : 'close'}" data-m="${m}">${icon(closed ? 'unlock' : 'lock')} ${closed ? 'আনলক' : 'লক করুন'}</button></div>`; }).join('')}</div>
     <div class="card"><h2>${icon('download', 'ico')} ব্যাকআপ</h2><p class="small muted">পুরো ডেটাবেস একটা ফাইলে ডাউনলোড করুন। সপ্তাহে একবার রাখা ভালো।</p><a class="btn" href="/api/backup">${icon('download')} ব্যাকআপ ডাউনলোড</a></div>` : ''}
@@ -112,6 +113,7 @@ export async function settingsPage(el) {
     close: async (b) => { if (await confirmBox(`${monthName(b.dataset.m)} লক করবেন?`)) { await post(`/api/months/${b.dataset.m}/close`); S.closedMonths.push(b.dataset.m); window.dispatchEvent(new Event('mst:refresh')); } },
     open: async (b) => { await post(`/api/months/${b.dataset.m}/open`); S.closedMonths = S.closedMonths.filter((x) => x !== b.dataset.m); window.dispatchEvent(new Event('mst:refresh')); },
   }, (root) => {
+    if (ceo) smsSettings(root.querySelector('#smsCard'));
     root.querySelectorAll('[data-seg] button').forEach((bt) => bt.addEventListener('click', () => {
       const g = bt.closest('[data-seg]'); g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === bt));
       cur[g.dataset.seg] = bt.dataset.v; applyPrefs({ ...cur, grad: cur.grad !== '0' });
@@ -133,6 +135,63 @@ export async function settingsPage(el) {
     root.querySelector('#pw').addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await put('/api/me/password', formData(e.target)); e.target.reset(); toast('পাসওয়ার্ড বদলানো হয়েছে', 'ok'); } catch (err) { errToast(err); }
+    });
+  });
+}
+
+// ---------- SMS gateway (CEO) ----------
+const PLACEHOLDERS = [['{name}', 'ক্লায়েন্টের নাম'], ['{amount}', 'টাকা'], ['{method}', 'মাধ্যম'], ['{trx}', '(TrxID: …)'], ['{invoice}', 'ইনভয়েস নং'], ['{due}', 'বাকি'], ['{total}', 'মোট'], ['{date}', 'তারিখ']];
+const smsParts = (t) => { const uni = /[^\x00-\x7F]/.test(t); const n = t.length; const one = uni ? 70 : 160; const multi = uni ? 67 : 153; return { n, uni, parts: n <= one ? 1 : Math.ceil(n / multi) }; };
+async function smsSettings(box) {
+  if (!box) return;
+  let c;
+  try { c = await get('/api/sms'); } catch (e) { box.innerHTML = `<h2>SMS</h2><div class="small muted">${esc(e.message)}</div>`; return; }
+  const sample = (tpl) => tpl.replace(/\{name\}/g, 'Rahim').replace(/\{amount\}/g, '5,000').replace(/\{method\}/g, 'City Bank').replace(/\{trx\}/g, ' (TrxID: CB12345678)').replace(/\{trxid\}/g, 'CB12345678').replace(/\{invoice\}/g, 'MB-261206-A1B2').replace(/\{due\}/g, '0').replace(/\{total\}/g, '5,000').replace(/\{date\}/g, S.today).replace(/\{company\}/g, 'MOAS BD').replace(/\s+/g, ' ').trim();
+  box.innerHTML = `<div class="row between"><h2>${icon('send', 'ico')} SMS — পেমেন্ট কনফার্মেশন</h2>
+      <label class="switch"><input type="checkbox" id="smsOn" ${c.enabled ? 'checked' : ''}><span></span><b>${c.enabled ? 'চালু' : 'বন্ধ'}</b></label></div>
+    <p class="small muted">পেমেন্ট কনফার্ম হলে ক্লায়েন্টের ফোনে আপনার মাস্কিং SMS চলে যাবে — টাকা, মাধ্যম, TrxID আর ইনভয়েস নম্বর সহ। প্রতিটা পেমেন্টে একবারই যাবে।</p>
+    <form id="smsF" class="form-grid" style="margin-top:8px">
+      <label class="field">SMS কোম্পানি<select name="provider">${Object.entries(c.presets).map(([k, v]) => `<option value="${k}" ${c.provider === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
+      <label class="field">কখন যাবে<select name="trigger"><option value="verified" ${c.trigger === 'verified' ? 'selected' : ''}>পেমেন্ট ভেরিফাই হলে (সাজেস্টেড)</option><option value="added" ${c.trigger === 'added' ? 'selected' : ''}>পেমেন্ট এন্ট্রি দেওয়ার সাথে সাথে</option></select></label>
+      <label class="field">API Key<input name="apiKey" value="${esc(c.apiKey)}" placeholder="${c.hasKey ? '' : 'SMS প্যানেল থেকে API key'}" autocomplete="off"></label>
+      <label class="field">Sender ID (মাস্কিং নাম)<input name="senderId" value="${esc(c.senderId)}" placeholder="যেমন MOAS BD"></label>
+      <div class="full sms-custom ${c.provider === 'custom' ? '' : 'hide'}">
+        <div class="form-grid">
+          <label class="field full">API URL <span class="hint">{number} {message} {key} {sender} বসিয়ে দিন</span><input name="url" value="${esc(c.url)}" placeholder="https://example.com/api/send?api_key={key}&to={number}&sender={sender}&message={message}"></label>
+          <label class="field">Method<select name="method"><option ${c.method === 'GET' ? 'selected' : ''}>GET</option><option ${c.method === 'POST' ? 'selected' : ''}>POST</option></select></label>
+          <label class="field">সফল হলে উত্তরে যা থাকে <span class="hint">ঐচ্ছিক</span><input name="okText" value="${esc(c.okText)}" placeholder="যেমন success"></label>
+        </div>
+      </div>
+      <label class="field full">মেসেজ <span class="hint" id="smsCount"></span><textarea name="template" rows="3">${esc(c.template)}</textarea>
+        <span class="ph-chips">${PLACEHOLDERS.map(([k, l]) => `<button type="button" class="chip" data-ph="${k}" title="${esc(l)}">${k}</button>`).join('')}<button type="button" class="chip" data-reset>ডিফল্ট মেসেজ</button></span></label>
+      <div class="full sms-preview"><small>ক্লায়েন্ট যা পাবে (উদাহরণ)</small><div id="smsPrev"></div></div>
+    </form>
+    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn primary" data-sms-save>${icon('check')} সেভ</button>
+      <span class="grow"></span><input id="smsTestNo" placeholder="টেস্টের জন্য আপনার নাম্বার" style="max-width:220px" inputmode="tel"><button class="btn" data-sms-test>টেস্ট SMS পাঠান</button></div>
+    <details class="sms-log" ${c.log.length ? '' : 'hidden'}><summary>শেষ ${c.log.length}টা SMS</summary>
+      ${c.log.map((l) => `<div class="sms-row ${l.ok ? 'ok' : 'bad'}"><span>${l.ok ? '✓' : '✕'}</span><div class="grow"><b>${esc(l.client || l.kind || '')}</b> <small>${esc(l.to || '')} · ${esc(String(l.at || '').slice(0, 16).replace('T', ' '))}</small><div class="small muted">${esc(l.ok ? l.message : l.result)}</div></div></div>`).join('')}</details>`;
+  const f = box.querySelector('#smsF');
+  const upd = () => {
+    const t = f.template.value; const msg = sample(t); const pc = smsParts(msg);
+    box.querySelector('#smsPrev').textContent = msg;
+    box.querySelector('#smsCount').textContent = `${pc.n} অক্ষর · ${pc.parts}টা SMS${pc.uni ? ' (বাংলা/ইমোজি থাকলে প্রতি SMS ৭০ অক্ষর)' : ''}`;
+    box.querySelector('.sms-custom').classList.toggle('hide', f.provider.value !== 'custom');
+  };
+  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+  box.querySelector('#smsOn').addEventListener('change', (e) => { e.target.parentElement.querySelector('b').textContent = e.target.checked ? 'চালু' : 'বন্ধ'; });
+  box.addEventListener('click', async (e) => {
+    const ph = e.target.closest('[data-ph]');
+    if (ph) { const ta = f.template; const i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + ph.dataset.ph + ta.value.slice(i); ta.focus(); upd(); return; }
+    if (e.target.closest('[data-reset]')) { f.template.value = c.defaultTemplate; upd(); return; }
+    const sv = e.target.closest('[data-sms-save]');
+    if (sv) return withBusy(sv, async () => { try { await put('/api/sms', { ...formData(f), enabled: box.querySelector('#smsOn').checked }); toast('SMS সেটিংস সেভ হয়েছে', 'ok'); smsSettings(box); } catch (err) { errToast(err); } });
+    const ts = e.target.closest('[data-sms-test]');
+    if (ts) return withBusy(ts, async () => {
+      try {
+        await put('/api/sms', { ...formData(f), enabled: box.querySelector('#smsOn').checked });
+        await post('/api/sms/test', { phone: box.querySelector('#smsTestNo').value, message: sample(f.template.value) });
+        toast('টেস্ট SMS পাঠানো হয়েছে — ফোন চেক করুন', 'ok'); smsSettings(box);
+      } catch (err) { errToast(err); smsSettings(box); }
     });
   });
 }
