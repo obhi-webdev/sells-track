@@ -116,8 +116,11 @@ export async function vendorsPage(el) {
     <div class="small muted">প্রতি ডলারে মার্জিন: ৳${(rate - v.currentRate).toFixed(2)} (${(((rate - v.currentRate) / rate) * 100).toFixed(1)}%)</div>
     <table class="t" style="margin-top:10px"><thead><tr><th>কবে থেকে</th><th class="num">রেট</th></tr></thead><tbody>${[...(v.rates || [])].reverse().map((r) => `<tr><td>${dateFmt(r.from)}</td><td class="num">৳${r.rate}</td></tr>`).join('')}</tbody></table>
     <form class="row" data-rate="${v._id}" style="margin-top:12px"><input type="number" step="0.01" name="rate" placeholder="নতুন রেট ৳" style="width:130px" required><input type="date" name="from" value="${S.today}" style="width:auto"><button class="btn">রেট আপডেট</button></form>
-    <div class="tiny faint" style="margin-top:6px">পুরানো সেলের হিসাব পুরানো রেটেই থাকবে।</div></div>`).join('') || '<div class="card empty"><div class="big">💵</div>এখনো কোনো ভ্যান্ডর নেই। ডলার সেলের আগে অন্তত একটা যোগ করুন।</div>'}</div>`;
+    <div class="tiny faint" style="margin-top:6px">পুরানো সেলের হিসাব পুরানো রেটেই থাকবে।</div></div>`).join('') || '<div class="card empty"><div class="big">💵</div>এখনো কোনো ভ্যান্ডর নেই। ডলার সেলের আগে অন্তত একটা যোগ করুন।</div>'}</div>
+  ${unitSection()}`;
   mount(el, html, {
+    addUnit: () => unitForm(null),
+    editUnit: (b) => unitForm(S.services.find((x) => x._id === b.dataset.id)),
     add: () => modal({
       title: 'নতুন ভ্যান্ডর', body: `<form id="vf" class="form-grid"><label class="field">নাম<input name="name" required></label><label class="field">কেনার রেট (৳/$)<input name="rate" type="number" step="0.01" required></label><label class="field full">নোট<input name="note" placeholder="যোগাযোগ, পেমেন্ট মাধ্যম…"></label></form>`,
       foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
@@ -128,14 +131,73 @@ export async function vendorsPage(el) {
   })));
 }
 
+// ---------- panel services: likes / followers / reviews ----------
+const UNIT_PRESETS = [
+  ['Facebook Page Like', 'লাইক', 1000], ['Facebook Follower', 'ফলোয়ার', 1000], ['Facebook Page Review', 'রিভিউ', 1],
+  ['Google Map Review', 'রিভিউ', 1], ['Facebook Page Verified', 'পেজ', 1], ['Instagram Follower', 'ফলোয়ার', 1000],
+];
+function unitSection() {
+  const list = S.services.filter((x) => x.pricing === 'unit');
+  return `<div class="page-head" style="margin-top:26px"><div><h2 style="margin:0">প্যানেল সার্ভিস ও রেট</h2><p>পেজ লাইক, ফলোয়ার, রিভিউ, গুগল ম্যাপ রিভিউ, ভেরিফাইড… — প্রতিটার বিক্রির ডিফল্ট দাম আর কোন প্যানেল থেকে কত টাকায় কেনেন সেটা এখানে। টিম শুধু দাম আর প্যানেলের নাম দেখে, কেনার রেট দেখে না।</p></div>
+    <button class="btn primary" data-act="addUnit">${icon('plus')} নতুন প্যানেল সার্ভিস</button></div>
+  <div class="grid g2">${list.map((x) => {
+    const per = x.per || 1;
+    return `<div class="card unit-card ${x.active === false ? 'off' : ''}"><div class="card-head"><h2>${esc(x.name)}</h2><button class="btn sm" data-act="editUnit" data-id="${x._id}">${icon('edit')} এডিট</button></div>
+      <div class="unit-price"><small>বিক্রির ডিফল্ট দাম</small><b>৳${x.price || 0}</b><span>প্রতি ${per} ${esc(x.unit || '')}</span>${x.active === false ? '<em class="chip">বন্ধ</em>' : ''}</div>
+      <table class="t" style="margin-top:10px"><thead><tr><th>প্যানেল</th><th class="num">কেনা (প্রতি ${per})</th><th class="num">মার্জিন</th></tr></thead><tbody>
+      ${(x.sources || []).map((src) => { const m = (x.price || 0) - src.rate; return `<tr><td>${esc(src.name)}</td><td class="num">৳${src.rate}</td><td class="num ${m < 0 ? 'neg' : ''}">৳${m.toFixed(0)}${x.price ? ` (${((m / x.price) * 100).toFixed(0)}%)` : ''}</td></tr>`; }).join('') || '<tr><td colspan="3" class="muted small">এখনো কোনো প্যানেল যোগ করা হয়নি</td></tr>'}
+      </tbody></table></div>`;
+  }).join('') || '<div class="card empty"><div class="big">👍</div>এখনো কোনো প্যানেল সার্ভিস নেই। "নতুন প্যানেল সার্ভিস" চেপে পেজ লাইক, ফলোয়ার, রিভিউ যোগ করুন।</div>'}</div>`;
+}
+function unitForm(x) {
+  const srcRow = (src = {}) => `<div class="src-row" data-srow><input type="hidden" name="sid" value="${esc(src._id || '')}"><input name="sname" placeholder="প্যানেলের নাম (যেমন SMM Panel A)" value="${esc(src.name || '')}"><input name="srate" type="number" step="0.01" min="0" placeholder="কেনার দাম ৳" value="${src.rate != null ? src.rate : ''}"><button type="button" class="btn icon danger" data-rm title="বাদ">${icon('trash')}</button></div>`;
+  modal({
+    title: x ? `${esc(x.name)} — এডিট` : 'নতুন প্যানেল সার্ভিস',
+    body: `<form id="uf">
+      ${x ? '' : `<div class="field">দ্রুত বাছাই<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${UNIT_PRESETS.map(([n, u, p]) => `<button type="button" class="chip" data-preset="${esc(n)}|${esc(u)}|${p}">${esc(n)}</button>`).join('')}</div></div>`}
+      <div class="form-grid" style="margin-top:12px">
+        <label class="field">সার্ভিসের নাম<input name="name" value="${esc(x ? x.name : '')}" required></label>
+        <label class="field">ক্যাটাগরি<input name="category" value="${esc(x ? x.category : 'Social Growth')}"></label>
+        <label class="field">কিসের হিসাব (একক)<input name="unit" value="${esc(x ? x.unit || '' : 'ফলোয়ার')}" placeholder="লাইক / ফলোয়ার / রিভিউ"></label>
+        <label class="field">কতগুলোর দাম ধরবেন <span class="hint">যেমন ১০০০ ফলোয়ার = এক প্যাক, রিভিউ হলে ১</span><input name="per" type="number" min="1" value="${x ? x.per || 1 : 1000}"></label>
+        <label class="field">বিক্রির ডিফল্ট দাম (৳) <span class="hint">টিম দরকার হলে বদলাতে পারবে</span><input name="price" type="number" step="0.01" min="0" value="${x ? x.price || '' : ''}"></label>
+        ${x ? `<label class="field">অবস্থা<select name="active"><option value="1" ${x.active !== false ? 'selected' : ''}>চালু</option><option value="0" ${x.active === false ? 'selected' : ''}>বন্ধ</option></select></label>` : ''}
+      </div>
+      <div class="field" style="margin-top:14px">কোন প্যানেল থেকে কত টাকায় কেনেন <span class="hint" data-perhint>প্রতি ${x ? x.per || 1 : 1000} এককের কেনা দাম</span></div>
+      <div id="srcs">${(x && x.sources && x.sources.length ? x.sources : [{}]).map(srcRow).join('')}</div>
+      <button type="button" class="sf-link" data-addsrc>${icon('plus')} আরেকটা প্যানেল</button>
+    </form>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
+    onMount: (m, close) => {
+      const f = m.querySelector('#uf');
+      f.per.addEventListener('input', () => { m.querySelector('[data-perhint]').textContent = `প্রতি ${f.per.value || 1} এককের কেনা দাম`; });
+      m.addEventListener('click', (e) => {
+        const pr = e.target.closest('[data-preset]');
+        if (pr) { const [n, u, p] = pr.dataset.preset.split('|'); f.name.value = n; f.unit.value = u; f.per.value = p; f.per.dispatchEvent(new Event('input')); f.price.focus(); }
+        if (e.target.closest('[data-addsrc]')) m.querySelector('#srcs').insertAdjacentHTML('beforeend', srcRow());
+        const rm = e.target.closest('[data-rm]'); if (rm) rm.closest('[data-srow]').remove();
+      });
+      m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
+        try {
+          const sources = [...m.querySelectorAll('[data-srow]')].map((r) => ({ _id: r.querySelector('[name=sid]').value, name: r.querySelector('[name=sname]').value.trim(), rate: r.querySelector('[name=srate]').value })).filter((r) => r.name);
+          const body = { name: f.name.value, category: f.category.value, unit: f.unit.value, per: f.per.value, price: f.price.value, sources, pricing: 'unit' };
+          if (!body.name.trim()) throw new Error('নাম দিন');
+          if (x) await put('/api/services/' + x._id, { ...body, active: f.active.value === '1' }); else await post('/api/services', body);
+          toast('সেভ হয়েছে', 'ok'); close(); refresh();
+        } catch (err) { errToast(err); }
+      });
+    },
+  });
+}
+
 // ======================= SERVICES =======================
 export async function servicesPage(el) {
   const html = `<div class="page-head"><div><h1>সার্ভিস ও খরচ</h1><p>ডলার সার্ভিসের খরচ ভ্যান্ডর রেট থেকে আসে। ফিক্সড সার্ভিসের (ডিজাইন, ওয়েব, কনসালটেন্সি) স্ট্যান্ডার্ড খরচ এখানে বসান — মার্জিন এটা থেকেই হিসাব হয়।</p></div>
     <button class="btn primary" data-act="add">${icon('plus')} নতুন সার্ভিস</button></div>
   <div class="card"><div class="table-wrap"><table class="t cards"><thead><tr><th>সার্ভিস</th><th>ক্যাটাগরি</th><th>দামের ধরন</th><th>স্ট্যান্ডার্ড খরচ (৳)</th><th>সক্রিয়</th><th></th></tr></thead><tbody>
     ${S.services.map((s) => `<tr data-svc="${s._id}"><td data-l="সার্ভিস"><input name="name" value="${esc(s.name)}"></td><td data-l="ক্যাটাগরি"><input name="category" value="${esc(s.category)}" style="max-width:140px"></td>
-      <td data-l="ধরন"><select name="pricing" style="max-width:170px"><option value="usd" ${s.pricing === 'usd' ? 'selected' : ''}>ডলার × ফিক্সড রেট</option><option value="usd_custom" ${s.pricing === 'usd_custom' ? 'selected' : ''}>ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option><option value="fixed" ${s.pricing === 'fixed' ? 'selected' : ''}>ফিক্সড দাম</option></select></td>
-      <td data-l="খরচ"><input name="standardCost" type="number" value="${s.standardCost || 0}" style="max-width:120px" ${s.pricing !== 'fixed' ? 'disabled title="ভ্যান্ডর রেট থেকে আসে"' : ''}></td>
+      <td data-l="ধরন"><select name="pricing" style="max-width:170px"><option value="usd" ${s.pricing === 'usd' ? 'selected' : ''}>ডলার × ফিক্সড রেট</option><option value="usd_custom" ${s.pricing === 'usd_custom' ? 'selected' : ''}>ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option><option value="fixed" ${s.pricing === 'fixed' ? 'selected' : ''}>ফিক্সড দাম</option><option value="unit" ${s.pricing === 'unit' ? 'selected' : ''}>পরিমাণ × রেট (লাইক/ফলোয়ার/রিভিউ)</option></select></td>
+      <td data-l="খরচ"><input name="standardCost" type="number" value="${s.standardCost || 0}" style="max-width:120px" ${s.pricing !== 'fixed' ? `disabled title="${s.pricing === 'unit' ? 'প্যানেল রেট থেকে আসে — ভ্যান্ডর পেজে সেট করুন' : 'ভ্যান্ডর রেট থেকে আসে'}"` : ''}></td>
       <td data-l="সক্রিয়"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}></td><td><button class="btn sm" data-act="save" data-id="${s._id}">সেভ</button></td></tr>`).join('')}
   </tbody></table></div></div>`;
   mount(el, html, {
@@ -147,7 +209,7 @@ export async function servicesPage(el) {
     add: () => modal({
       title: 'নতুন সার্ভিস',
       body: `<form id="sf" class="form-grid"><label class="field">নাম<input name="name" required></label><label class="field">ক্যাটাগরি<input name="category" list="cats"><datalist id="cats">${[...new Set(S.services.map((s) => s.category))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist></label>
-        <label class="field">দামের ধরন<select name="pricing"><option value="fixed">ফিক্সড দাম</option><option value="usd">ডলার × ফিক্সড রেট</option><option value="usd_custom">ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option></select></label><label class="field">স্ট্যান্ডার্ড খরচ (৳)<input name="standardCost" type="number" value="0"></label></form>`,
+        <label class="field">দামের ধরন<select name="pricing"><option value="fixed">ফিক্সড দাম</option><option value="usd">ডলার × ফিক্সড রেট</option><option value="usd_custom">ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option><option value="unit">পরিমাণ × রেট (লাইক/ফলোয়ার/রিভিউ)</option></select></label><label class="field">স্ট্যান্ডার্ড খরচ (৳)<input name="standardCost" type="number" value="0"></label></form>`,
       foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
       onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { await post('/api/services', formData(m.querySelector('#sf'))); close(); refresh(); } catch (e) { errToast(e); } }; },
     }),

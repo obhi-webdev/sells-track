@@ -793,3 +793,15 @@ html[data-bg="mesh"] body { background: radial-gradient(800px 500px at 90% 0%, c
 }
 select.lr-stage { width: auto !important; height: auto !important; min-height: 0 !important; padding: 5px 12px !important; border: 0 !important; border-radius: 99px !important; background-image: none !important; background-color: color-mix(in srgb, var(--c) 14%, transparent) !important; color: var(--c) !important; font-weight: 750 !important; text-align: center; }
 .ca-input textarea { min-height: 44px !important; height: 44px; border: 0 !important; box-shadow: none !important; background: transparent !important; padding: 11px 10px !important; }
+
+/* ===== PANEL (unit) SERVICES (v9) ===== */
+.unit-card.off { opacity: .6; }
+.unit-price { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.unit-price small { color: var(--muted); font-size: .78rem; margin-right: auto; }
+.unit-price b { font-size: 1.3rem; font-weight: 800; }
+.unit-price span { font-size: .85rem; color: var(--muted); }
+td.neg { color: #DC2626; }
+.src-row { display: grid; grid-template-columns: 1fr 150px auto; gap: 8px; margin-top: 8px; }
+.item-line.unit { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.2fr) 36px; }
+.item-line.unit.multi { grid-template-columns: minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, 1.2fr) 36px; }
+@media screen and (max-width: 860px) { .item-line.unit, .item-line.unit.multi { grid-template-columns: 1fr 1fr; } .item-line.unit > .field:first-child { grid-column: 1 / -1; } }
