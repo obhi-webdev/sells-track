@@ -185,7 +185,7 @@ async function smsSettings(box) {
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
   box.querySelector('#smsOn').addEventListener('change', (e) => { e.target.parentElement.querySelector('b').textContent = e.target.checked ? 'চালু' : 'বন্ধ'; });
   const payload = () => { const d = formData(f); if (d.provider === 'reve') d.url = d.reveUrl || c.reveUrl; delete d.reveUrl; return { ...d, enabled: box.querySelector('#smsOn').checked }; };
-  box.addEventListener('click', async (e) => {
+  box.onclick = async (e) => { // onclick (not addEventListener): re-renders must not stack old handlers
     const ph = e.target.closest('[data-ph]');
     if (ph) { const ta = f.template; const i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + ph.dataset.ph + ta.value.slice(i); ta.focus(); upd(); return; }
     if (e.target.closest('[data-reset]')) { f.template.value = c.defaultTemplate; upd(); return; }
@@ -199,5 +199,5 @@ async function smsSettings(box) {
         toast('টেস্ট SMS পাঠানো হয়েছে — ফোন চেক করুন', 'ok'); smsSettings(box);
       } catch (err) { errToast(err); smsSettings(box); }
     });
-  });
+  };
 }
