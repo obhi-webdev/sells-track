@@ -61,7 +61,7 @@
 .inv-sign i { display: block; width: 170px; height: 1px; background: #94A3B8; margin-bottom: 6px; }
 .inv-verify { margin-top: 14px; font-size: 11px; color: var(--mut); text-align: center; word-break: break-all; }
 .inv-verify a { color: var(--o); text-decoration: none; }
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .inv { padding: 26px 16px 18px; border-radius: 0; font-size: 13px; }
   .inv-head { flex-direction: column; } .inv-title { text-align: left; }
   .inv-meta { grid-template-columns: 1fr 1fr; } .inv-facts { grid-column: 1 / -1; } .inv-qr { grid-column: 1 / -1; width: auto; flex-direction: row; justify-content: flex-start; gap: 12px; }
@@ -77,7 +77,8 @@
 .inv-ok b { display: block; font-size: 15px; } .inv-ok span { font-size: 12.5px; color: #15803D; }
 .inv-ok .ic { font-size: 26px; }
 @media print {
-  @page { size: A4; margin: 10mm; }
+  @page invoice { size: A4; margin: 0; }
+  .inv { page: invoice; }
   body { background: #fff !important; }
   .inv { box-shadow: none; border-radius: 0; padding: 0; max-width: none; }
   .inv-bar, .inv-ok, .no-print { display: none !important; }
@@ -87,7 +88,8 @@
 .inv-facts b, .inv-facts small { white-space: nowrap; }
 @media (min-width: 761px) { .inv-meta { grid-template-columns: 1fr 1fr 1.15fr auto; } }
 @media print {
-  .inv { padding: 16px 4px 0 !important; font-size: 12px; }
+  .inv { padding: 12mm 12mm 6mm !important; font-size: 12px; width: 210mm; max-width: none !important; margin: 0 !important; }
+  .inv-stripe { height: 6px; }
   .inv-head { padding-bottom: 14px; } .inv-meta { margin: 14px 0; gap: 10px; grid-template-columns: 1fr 1fr 1.15fr auto; }
   .inv-sum { margin-top: 12px; } .inv-terms { margin-top: 14px; padding: 10px 14px; } .inv-terms ol { gap: 1px; font-size: 11.5px; }
   .inv-foot { margin-top: 14px; padding-top: 10px; } .inv-verify { margin-top: 8px; }
