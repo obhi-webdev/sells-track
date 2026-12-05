@@ -550,11 +550,14 @@ export async function invoicePage(el, { arg }) {
   const msg = `আসসালামু আলাইকুম ${inv.client.name || ''},\nMOAS BD থেকে আপনার ইনভয়েস ${inv.no}\nমোট: ৳${Math.round(inv.total).toLocaleString('en-IN')} · পরিশোধিত: ৳${Math.round(inv.paid).toLocaleString('en-IN')} · বাকি: ৳${Math.round(inv.due).toLocaleString('en-IN')}\n\nইনভয়েস দেখুন ও ভেরিফাই করুন:\n${inv.url}\n\nধন্যবাদ 🙏`;
   el.innerHTML = `
   <div class="inv-bar no-print">
-    <a class="btn" href="#/sales">← ফিরে যান</a><span class="grow"></span>
-    <button class="btn" data-copy>${icon('link')} লিংক কপি</button>
-    <a class="btn" href="${esc(inv.url)}" target="_blank" rel="noopener">↗ ক্লায়েন্ট যেভাবে দেখবে</a>
-    <a class="btn" style="color:#16A34A" href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 WhatsApp-এ পাঠান</a>
-    <button class="btn primary" data-print>${icon('print')} প্রিন্ট / PDF</button>
+    <a class="ib" href="#/sales" title="ফিরে যান">${icon('back')}<span>ফিরে যান</span></a>
+    <span class="grow"></span>
+    <div class="ib-group">
+      <button class="ib" data-copy title="লিংক কপি">${icon('link')}<span>লিংক কপি</span></button>
+      <a class="ib" href="${esc(inv.url)}" target="_blank" rel="noopener" title="ক্লায়েন্ট যেভাবে দেখবে">${icon('eye')}<span>প্রিভিউ</span></a>
+      <a class="ib" href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" title="WhatsApp-এ পাঠান">${icon('whatsapp')}<span>WhatsApp</span></a>
+    </div>
+    <button class="ib dark" data-print title="PDF ডাউনলোড / প্রিন্ট">${icon('download')}<span>PDF</span></button>
   </div>
   ${renderInvoice(inv)}`;
   el.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));

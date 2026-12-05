@@ -97,6 +97,6 @@ export function renderInvoice(inv, { publicView = false } = {}) {
     <div><b>Thank you for choosing ${esc(c.name || 'MOAS BD')}!</b><span>${[c.site, c.email, c.phone].filter(Boolean).map(esc).join(' · ')}</span></div>
     <div class="inv-sign"><i></i><span>Authorized by ${esc(c.name || 'MOAS BD')}</span></div>
   </footer>
-  ${inv.url ? `<div class="inv-verify">🔒 This invoice can be verified online: <a href="${esc(inv.url)}" target="_blank" rel="noopener">${esc(inv.url)}</a>${publicView ? '' : ''}</div>` : ''}
+  ${inv.url ? `<div class="inv-verify">This invoice can be verified online: <a href="${esc(inv.url)}" target="_blank" rel="noopener">${esc(inv.url)}</a>${publicView ? '' : ''}</div>` : ''}
 </article>`;
 }
