@@ -105,6 +105,15 @@ function itemRow(it = {}) {
   </div>`;
 }
 
+const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const hue = (n) => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+const bnDigits = (v) => String(v || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+const AI_EXAMPLES = [
+  'ইউনিক ৫,০০০ টাকার কাজ দিয়েছে, পুরো টাকা সিটি ব্যাংকে পেমেন্ট করেছে',
+  'Rahim bhai 50 dollar boost, bKash e 3000 advance dilo',
+  'Karim Store logo design 3k, baki 1000, Nagad',
+];
+
 export async function openSaleForm({ sale = null, clientId = '', leadId = '', onSaved } = {}) {
   if (S.user.role === 'accounts') return toast('Accounts সেল এন্ট্রি দিতে পারে না', 'err');
   const editing = !!sale;
@@ -114,13 +123,30 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
   const rate = S.settings.clientRate;
   const pm = S.settings.paymentMethods || [];
   const teamSelect = isCeo() && !editing ? `<label class="field">কোন টিমের সেল<select name="teamId">${S.teams.filter((t) => t.active !== false).map((t) => `<option value="${t._id}" ${t._id === teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : '';
-  const body = `<form id="saleForm" class="stack">
-    <div class="form-grid">
-      ${teamSelect}
-      <label class="field ${teamSelect ? '' : 'full'}">ক্লায়েন্ট <span class="hint">নাম/ফোন লিখে খুঁজুন অথবা নতুন যোগ করুন</span>
-        <div class="row nowrap"><select name="clientId" class="grow" id="clientSel"></select><button type="button" class="btn" data-act="newClient">${icon('plus')} নতুন</button></div>
-      </label>
-      <div class="full hide card" id="newClientBox" style="background:var(--surface-2);box-shadow:none">
+  const sec = (n, title, sub, inner, extra = '') => `<section class="sf-sec" ${extra}><div class="sf-sec-h"><span class="sf-num">${n}</span><div><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ''}</div></div>${inner}</section>`;
+  const aiBox = editing ? '' : `<aside class="sf-ai">
+      <div class="ai-card">
+        <div class="ai-head"><span class="ai-spark">✨</span><div><b>স্মার্ট এন্ট্রি</b><small>যেমন মুখে বলেন তেমন লিখুন — ফর্ম নিজে পূরণ হবে</small></div><span class="ai-badge">AI</span></div>
+        <div class="ai-input"><textarea id="aiText" rows="4" placeholder="যেমন: সুমন ভাই ৫,০০০ টাকার কাজ দিয়েছে, পুরো টাকা সিটি ব্যাংকে পেমেন্ট করেছে"></textarea>
+          ${'webkitSpeechRecognition' in window || 'SpeechRecognition' in window ? `<button type="button" class="ai-mic" data-act="aiMic" title="বলে লিখুন">🎤</button>` : ''}</div>
+        <div class="ai-ex">${AI_EXAMPLES.map((x) => `<button type="button" data-act="aiEx">${esc(x)}</button>`).join('')}</div>
+        <button type="button" class="btn primary ai-go" data-act="aiFill">✨ ফর্ম পূরণ করুন <kbd>Ctrl ↵</kbd></button>
+        <div id="aiOut" class="ai-out"></div>
+      </div>
+    </aside>`;
+  const body = `<div class="sf ${editing ? 'no-ai' : ''}">${aiBox}
+  <form id="saleForm" class="sf-main">
+    ${sec('১', 'ক্লায়েন্ট', 'নাম, পেজ বা ফোন লিখে খুঁজুন — না পেলে নতুন যোগ করুন', `
+      ${teamSelect ? `<div class="form-grid" style="margin-bottom:10px">${teamSelect}</div>` : ''}
+      <input type="hidden" name="clientId">
+      <div class="cbox" id="cbox">
+        <div class="cbox-in">${icon('search')}<input id="cq" autocomplete="off" placeholder="ক্লায়েন্ট খুঁজুন… (নাম / পেজ / ফোন)"><span class="cbox-count" id="ccount"></span></div>
+        <div class="cbox-list hide" id="clist" role="listbox"></div>
+        <div class="cbox-sel hide" id="csel"></div>
+      </div>
+      <button type="button" class="sf-link" data-act="newClient">${icon('plus')} নতুন ক্লায়েন্ট যোগ করুন</button>
+      <div class="hide sf-sub" id="newClientBox">
+        <div class="sf-sub-h"><b>নতুন ক্লায়েন্ট</b><button type="button" class="sf-link" data-act="cancelNew">বাতিল</button></div>
         <div class="form-grid">
           <label class="field">ক্লায়েন্টের নাম<input name="c_name"></label>
           <label class="field">ফেসবুক পেজের নাম<input name="c_pageName"></label>
@@ -130,47 +156,100 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
           <label class="field">কোথা থেকে এসেছে<select name="c_source"><option>Facebook Ad</option><option>Referral</option><option>Organic</option><option>Old client</option><option>Walk-in</option><option>Other</option></select></label>
         </div>
       </div>
-      <label class="field">তারিখ<input name="date" type="date" value="${sale ? sale.date : S.today}" required></label>
-      <label class="field">স্ট্যাটাস<select name="status">${Object.entries(STATUS).filter(([k]) => k !== 'refunded').map(([k, [l]]) => `<option value="${k}" ${(sale ? sale.status : 'running') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div id="splitBox"></div>`)}
+    ${sec('২', 'সার্ভিস', `সাধারণ ডলার রেট ৳${rate}/$ · অ্যাড অ্যাকাউন্টে নিজের রেট`, `
+      <div id="items">${(sale ? sale.items : [{}]).map(itemRow).join('')}</div>
+      <button type="button" class="sf-link" data-act="addItem">${icon('plus')} আরেকটা সার্ভিস</button>`)}
+    ${editing ? '' : sec('৩', 'পেমেন্ট', 'টাকা পেয়ে থাকলে এখনই যোগ করুন — পরেও করা যাবে', `
+      <input type="hidden" name="p_on" value="">
+      <div class="seg" id="paySeg"><button type="button" data-pay="0" class="on">এখনো পাইনি</button><button type="button" data-pay="1">✓ টাকা পেয়েছি</button></div>
+      <div id="payBox" class="hide">
+        <div class="form-grid" style="margin-top:12px">
+          <label class="field">কত টাকা পেয়েছেন (৳)<input name="p_amount" type="number" min="0" inputmode="numeric">
+            <span class="quick"><button type="button" data-act="payFull">পুরো টাকা</button><button type="button" data-act="payHalf">অর্ধেক</button></span></label>
+          <label class="field">TrxID / রেফারেন্স<input name="p_trxId" placeholder="ঐচ্ছিক"></label>
+        </div>
+        <div class="field" style="margin-top:10px">কোন মাধ্যমে<input type="hidden" name="p_method">
+          <div class="mchips">${pm.map((x) => `<button type="button" data-method="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+        <label class="field" style="margin-top:10px">স্ক্রিনশট <span class="hint">ঐচ্ছিক</span><input name="p_proof" type="file" accept="image/*"></label>
+      </div>`)}
+    ${sec(editing ? '৩' : '৪', 'অন্যান্য', '', `
+      <div class="form-grid">
+        <label class="field">তারিখ<input name="date" type="date" value="${sale ? sale.date : S.today}" required></label>
+        <label class="field">স্ট্যাটাস<select name="status">${Object.entries(STATUS).filter(([k]) => k !== 'refunded').map(([k, [l]]) => `<option value="${k}" ${(sale ? sale.status : 'running') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field">ডিসকাউন্ট (৳)<input name="discount" type="number" min="0" value="${sale ? sale.discount || '' : ''}"></label>
+        <label class="field">ডিসকাউন্টের কারণ<input name="discountReason" value="${esc(sale ? sale.discountReason || '' : '')}"></label>
+        <label class="field">সার্ভিস শেষ হবে <span class="hint">রিনিউ রিমাইন্ডারের জন্য</span><input name="endDate" type="date" value="${sale && sale.endDate ? sale.endDate : ''}"></label>
+        <label class="field">নোট<input name="note" value="${esc(sale ? sale.note || '' : '')}"></label>
+      </div>`)}
+    <div class="sf-sum">
+      <div><small>মোট বিল <span id="bandPrev"></span></small><b class="num" id="totalPrev">৳0</b></div>
+      ${editing ? '' : `<div><small>পেমেন্ট</small><b class="num" id="payPrev">৳0</b></div><div><small>বাকি</small><b class="num" id="duePrev">৳0</b></div>`}
     </div>
-    <div><div class="row between"><h3>সার্ভিস</h3><span class="small muted">সাধারণ ডলার রেট ৳${rate}/$ · অ্যাড অ্যাকাউন্টে নিজের রেট</span></div>
-      <div id="items" style="margin-top:8px">${(sale ? sale.items : [{}]).map(itemRow).join('')}</div>
-      <button type="button" class="btn sm" data-act="addItem">${icon('plus')} আরেকটা সার্ভিস</button></div>
-    <div class="form-grid">
-      <label class="field">ডিসকাউন্ট (৳)<input name="discount" type="number" min="0" value="${sale ? sale.discount || '' : ''}"></label>
-      <label class="field">ডিসকাউন্টের কারণ<input name="discountReason" value="${esc(sale ? sale.discountReason || '' : '')}"></label>
-      <label class="field">সার্ভিস শেষ হবে <span class="hint">রিনিউ রিমাইন্ডারের জন্য</span><input name="endDate" type="date" value="${sale && sale.endDate ? sale.endDate : ''}"></label>
-      <label class="field">নোট<input name="note" value="${esc(sale ? sale.note || '' : '')}"></label>
-    </div>
-    <div id="splitBox"></div>
-    ${editing ? '' : `<details ${''}><summary style="cursor:pointer;font-weight:650">পেমেন্ট পেয়েছেন? এখনই যোগ করুন</summary>
-      <div class="form-grid" style="margin-top:12px">
-        <label class="field">টাকা (৳)<input name="p_amount" type="number" min="0" inputmode="numeric"></label>
-        <label class="field">মাধ্যম<select name="p_method"><option value="">বাছাই করুন</option>${pm.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
-        <label class="field">TrxID / রেফারেন্স<input name="p_trxId"></label>
-        <label class="field">স্ক্রিনশট<input name="p_proof" type="file" accept="image/*"></label>
-      </div></details>`}
-    <div class="total-box"><span>মোট <span id="bandPrev"></span></span><span class="amt num" id="totalPrev">৳0</span></div>
-  </form>`;
+  </form></div>`;
   modal({
-    title: editing ? 'সেল এডিট' : 'নতুন সেল', wide: true, body,
-    foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-act="save">${icon('check')} সেভ করুন</button>`,
+    title: editing ? 'সেল এডিট' : '🚀 নতুন সেল', wide: true, body,
+    foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary sf-save" data-act="save">${icon('check')} সেভ করুন</button>`,
     onMount: (m, close) => {
+      m.classList.add('sf-modal');
       const f = m.querySelector('#saleForm');
-      const sel = m.querySelector('#clientSel');
-      const fillClients = (keep) => {
-        sel.innerHTML = '<option value="">ক্লায়েন্ট বাছাই করুন</option>' + clients.map((c) => `<option value="${c._id}">${esc(c.name)}${c.pageName && c.pageName !== c.name ? ' · ' + esc(c.pageName) : ''}${c.phone ? ' · ' + esc(c.phone) : ''}</option>`).join('');
-        sel.value = keep || '';
+      const cq = m.querySelector('#cq'); const clist = m.querySelector('#clist'); const csel = m.querySelector('#csel');
+      const cIn = m.querySelector('.cbox-in'); const cIdInput = f.querySelector('[name=clientId]');
+      const newBox = m.querySelector('#newClientBox');
+      let active = 0; let shown = [];
+      const norm = (x) => bnDigits(x).toLowerCase();
+      const avatar = (c) => `<span class="cav" style="--h:${hue(c.name)}">${esc(initials(c.name))}</span>`;
+      const sub = (c) => [c.pageName && c.pageName !== c.name ? c.pageName : '', c.phone].filter(Boolean).map(esc).join(' · ');
+      const setClient = (id) => {
+        const c = clients.find((x) => x._id === id);
+        cIdInput.value = c ? c._id : '';
+        clist.classList.add('hide');
+        csel.classList.toggle('hide', !c); cIn.classList.toggle('hide', !!c);
+        if (c) {
+          newBox.classList.add('hide');
+          csel.innerHTML = `${avatar(c)}<div class="grow"><b>${esc(c.name)}</b><small>${sub(c) || 'পুরনো ক্লায়েন্ট'}</small></div>
+            <span class="cmeta">${c.salesCount ? `${c.salesCount}টা সেল` : 'নতুন'}${c.due > 0 ? ` · <em>বাকি ${tk(c.due)}</em>` : ''}</span>
+            <button type="button" class="sf-link" data-act="changeClient">বদলান</button>`;
+        }
       };
-      fillClients(sale ? sale.clientId : clientId);
+      const renderList = () => {
+        const q = norm(cq.value.trim());
+        const qd = q.replace(/\D/g, '');
+        shown = (q ? clients.filter((c) => norm([c.name, c.pageName, c.businessType].join(' ')).includes(q) || (qd.length >= 3 && String(c.phone || '').replace(/\D/g, '').includes(qd))) : clients).slice(0, q ? 30 : 8);
+        active = Math.min(active, Math.max(0, shown.length - 1));
+        clist.innerHTML = (q ? '' : `<div class="clabel">সাম্প্রতিক ক্লায়েন্ট</div>`)
+          + shown.map((c, i) => `<button type="button" class="citem ${i === active ? 'on' : ''}" data-cid="${c._id}">${avatar(c)}<span class="grow"><b>${esc(c.name)}</b><small>${sub(c)}</small></span><span class="cmeta">${c.lastSale ? dateFmt(c.lastSale) : 'নতুন'}</span></button>`).join('')
+          + (q && !shown.length ? `<div class="cempty">"${esc(cq.value)}" নামে কাউকে পাওয়া যায়নি</div>` : '')
+          + (q ? `<button type="button" class="citem add" data-act="newFromQuery">${icon('plus')} <span class="grow"><b>"${esc(cq.value.trim())}"</b> নামে নতুন ক্লায়েন্ট যোগ করুন</span></button>` : '');
+        clist.classList.remove('hide');
+      };
+      m.querySelector('#ccount').textContent = clients.length ? `${clients.length} জন` : '';
+      cq.addEventListener('focus', renderList);
+      cq.addEventListener('input', () => { active = 0; renderList(); });
+      cq.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(active + 1, shown.length - 1); renderList(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(active - 1, 0); renderList(); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (shown[active]) setClient(shown[active]._id); }
+        else if (e.key === 'Escape') { e.stopPropagation(); clist.classList.add('hide'); }
+      });
+      document.addEventListener('mousedown', function off(e) { if (!m.isConnected) return document.removeEventListener('mousedown', off); if (!e.target.closest('#cbox')) clist.classList.add('hide'); });
+      const openNew = (name = '', phone = '') => {
+        setClient(''); cIn.classList.remove('hide'); clist.classList.add('hide');
+        newBox.classList.remove('hide');
+        if (name) newBox.querySelector('[name=c_name]').value = name;
+        if (phone) newBox.querySelector('[name=c_phone]').value = phone;
+        (name ? newBox.querySelector('[name=c_phone]') : newBox.querySelector('input')).focus();
+      };
+      setClient(sale ? sale.clientId : clientId);
+
       const splitBox = m.querySelector('#splitBox');
       const renderSplit = () => {
         const t = teamById(teamId);
         const mem = S.members.filter((x) => x.teamId === teamId && x.active !== false);
-        if (t.mode !== 'individual' || !mem.length) { splitBox.innerHTML = t.mode === 'shared' ? '<div class="small muted">এই টিমের সেল পুরো টিমের নামে যায় (শেয়ার্ড)।</div>' : ''; return; }
+        if (t.mode !== 'individual' || !mem.length) { splitBox.innerHTML = t.mode === 'shared' ? '<div class="small muted" style="margin-top:10px">এই টিমের সেল পুরো টিমের নামে যায় (শেয়ার্ড)।</div>' : ''; return; }
         const cur = sale && sale.teamId === teamId ? sale.members : (mem.length === 1 ? [{ memberId: mem[0]._id, pct: 100 }] : []);
-        splitBox.innerHTML = `<h3>কার ক্লায়েন্ট? <span class="small muted">দুজন মিলে আনলে ভাগ করে দিন (মোট ১০০%)</span></h3><div class="row" style="margin-top:8px">
-          ${mem.map((x) => { const c = cur.find((y) => y.memberId === x._id); return `<label class="chip" style="padding:6px 10px;font-size:.9em"><input type="checkbox" data-mem="${x._id}" ${c ? 'checked' : ''}> ${esc(x.name)} <input type="number" data-pct="${x._id}" value="${c ? c.pct : ''}" min="0" max="100" style="width:64px;height:28px;padding:0 6px" ${c ? '' : 'disabled'}>%</label>`; }).join('')}</div>`;
+        splitBox.innerHTML = `<div class="sf-split"><b>কার ক্লায়েন্ট?</b> <span class="small muted">দুজন মিলে আনলে ভাগ করে দিন (মোট ১০০%)</span><div class="row" style="margin-top:8px">
+          ${mem.map((x) => { const c = cur.find((y) => y.memberId === x._id); return `<label class="chip" style="padding:6px 10px;font-size:.9em"><input type="checkbox" data-mem="${x._id}" ${c ? 'checked' : ''}> ${esc(x.name)} <input type="number" data-pct="${x._id}" value="${c ? c.pct : ''}" min="0" max="100" style="width:64px;height:28px;padding:0 6px" ${c ? '' : 'disabled'}>%</label>`; }).join('')}</div></div>`;
         splitBox.querySelectorAll('[data-mem]').forEach((cb) => cb.addEventListener('change', () => {
           const boxes = [...splitBox.querySelectorAll('[data-mem]')]; const on = boxes.filter((b) => b.checked);
           boxes.forEach((b) => { const inp = splitBox.querySelector(`[data-pct="${b.dataset.mem}"]`); inp.disabled = !b.checked; inp.value = b.checked ? Math.round(100 / on.length) : ''; });
@@ -179,7 +258,21 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
       };
       renderSplit();
       const ts = f.querySelector('[name=teamId]');
-      if (ts) ts.addEventListener('change', async () => { teamId = ts.value; clients = await get('/api/clients' + qs({ teamId })); fillClients(''); renderSplit(); });
+      if (ts) ts.addEventListener('change', async () => { teamId = ts.value; clients = await get('/api/clients' + qs({ teamId })); m.querySelector('#ccount').textContent = clients.length ? `${clients.length} জন` : ''; setClient(''); cq.value = ''; renderSplit(); });
+
+      // payment toggle + method chips
+      const paySeg = m.querySelector('#paySeg'); const payBox = m.querySelector('#payBox');
+      const setPay = (on) => {
+        if (!paySeg) return;
+        f.p_on.value = on ? '1' : '';
+        paySeg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.pay === '1') === !!on));
+        payBox.classList.toggle('hide', !on);
+      };
+      const setMethod = (v) => {
+        if (!paySeg) return;
+        f.p_method.value = v || '';
+        m.querySelectorAll('[data-method]').forEach((b) => b.classList.toggle('on', b.dataset.method === v));
+      };
 
       const readItems = () => [...m.querySelectorAll('[data-item]')].map((row) => {
         const sid = row.querySelector('[name=serviceId]').value; const svc = S.services.find((s) => s._id === sid);
@@ -194,7 +287,7 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         }
         return { serviceId: sid, price: Number(row.querySelector('[name=price]').value) };
       });
-      let t;
+      let t; let lastTotal = 0;
       const recalc = () => {
         m.querySelectorAll('[data-item]').forEach((row) => {
           const sid = row.querySelector('[name=serviceId]').value; const svc = S.services.find((s) => s._id === sid);
@@ -216,17 +309,91 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         });
         const items = readItems().filter(Boolean);
         const gross = items.reduce((a, i) => a + (i.usd ? i.usd * (i.clientRate || rate) : i.price || 0), 0);
-        m.querySelector('#totalPrev').textContent = tk(Math.max(0, gross - (Number(f.discount.value) || 0)));
+        lastTotal = Math.max(0, gross - (Number(f.discount.value) || 0));
+        m.querySelector('#totalPrev').textContent = tk(lastTotal);
+        if (m.querySelector('#payPrev')) {
+          const paid = f.p_on.value ? Number(f.p_amount.value) || 0 : 0;
+          m.querySelector('#payPrev').textContent = tk(paid);
+          const due = Math.max(0, lastTotal - paid);
+          const dEl = m.querySelector('#duePrev'); dEl.textContent = tk(due); dEl.classList.toggle('ok', lastTotal > 0 && due === 0);
+        }
         clearTimeout(t);
         t = setTimeout(async () => {
           try { const p = await post('/api/sales/preview', { items, discount: f.discount.value, date: f.date.value }); m.querySelector('#bandPrev').innerHTML = p.total ? '· মার্জিন ' + bandChip(p.band) : ''; } catch { /* ignore */ }
         }, 350);
       };
+      // a price the AI found before a service was chosen
+      m.addEventListener('change', (e) => {
+        if (e.target.name !== 'serviceId') return;
+        const row = e.target.closest('[data-item]'); const pend = Number(row.dataset.pending || 0); if (!pend) return;
+        const svc = S.services.find((x) => x._id === e.target.value); if (!svc) return;
+        if (svc.pricing === 'fixed') { const pi = row.querySelector('[name=price]'); if (!pi.value) pi.value = pend; }
+        else { const ui = row.querySelector('[name=usd]'); if (!ui.value) ui.value = Math.round((pend / rate) * 100) / 100; }
+        delete row.dataset.pending;
+      });
       m.addEventListener('input', recalc); m.addEventListener('change', recalc);
       recalc();
+
+      // ---------- smart entry ----------
+      const flash = (el) => { if (!el) return; el.classList.remove('ai-flash'); void el.offsetWidth; el.classList.add('ai-flash'); };
+      const applyDraft = (d) => {
+        const lines = [];
+        if (d.client) {
+          if (d.client.id && clients.some((c) => c._id === d.client.id)) { setClient(d.client.id); lines.push(['ok', `👤 ${esc(d.client.name)} — পুরনো ক্লায়েন্ট পাওয়া গেছে`]); flash(csel); }
+          else { openNew(d.client.name, d.client.phone); lines.push(['new', `👤 ${esc(d.client.name)} — নতুন ক্লায়েন্ট হিসেবে যোগ হবে`]); flash(newBox); }
+        }
+        if (d.items && d.items.length) {
+          const box = m.querySelector('#items');
+          box.innerHTML = d.items.map((it) => { const svc = S.services.find((x) => x._id === it.serviceId); return itemRow({ ...it, pricing: svc ? svc.pricing : '' }); }).join('');
+          [...box.querySelectorAll('[data-item]')].forEach((row, i) => {
+            const it = d.items[i];
+            if (!it.serviceId) row.dataset.pending = it.price || (it.usd ? it.usd * rate : 0);
+            const svc = S.services.find((x) => x._id === it.serviceId);
+            if (svc && svc.pricing === 'usd' && it.clientRate && it.clientRate !== rate) { row.dataset.unlocked = '1'; row.querySelector('[name=clientRate]').value = it.clientRate; }
+            lines.push(it.serviceId ? ['ok', `🧾 ${esc(it.serviceName)} · ${it.usd ? `$${it.usd}${it.clientRate ? ` × ৳${it.clientRate}` : ''}` : tk(it.price)}`] : ['warn', `🧾 ${tk(it.price || 0)} — কোন সার্ভিস সেটা বাছাই করুন`]);
+          });
+          flash(box);
+        }
+        if (d.discount) { f.discount.value = d.discount; lines.push(['ok', `🏷️ ডিসকাউন্ট ${tk(d.discount)}`]); }
+        if (d.date) f.date.value = d.date;
+        if (d.payment && paySeg) {
+          setPay(true); f.p_amount.value = d.payment.amount; setMethod(d.payment.method); if (d.payment.trxId) f.p_trxId.value = d.payment.trxId;
+          lines.push([d.payment.method ? 'ok' : 'warn', `💳 ${tk(d.payment.amount)} পেমেন্ট${d.payment.method ? ' · ' + esc(d.payment.method) : ' — মাধ্যম বাছাই করুন'}`]);
+          flash(payBox);
+        } else if (paySeg) { setPay(false); lines.push(['muted', '💳 পেমেন্ট এখনো পাওয়া যায়নি (বাকি)']); }
+        renderSplit(); recalc();
+        (d.notes || []).filter((n) => !/সার্ভিস বুঝতে|মাধ্যম বুঝতে/.test(n)).forEach((n) => lines.push(['warn', '⚠️ ' + esc(n)]));
+        m.querySelector('#aiOut').innerHTML = `<div class="ai-res"><div class="ai-res-h">${d.engine === 'rules' ? '⚡ পূরণ হয়েছে' : '✨ AI পূরণ করেছে'} — দেখে নিয়ে <b>সেভ</b> চাপুন</div>
+          ${lines.map(([k, v]) => `<div class="ai-li ${k}">${v}</div>`).join('')}</div>`;
+      };
+      const aiText = m.querySelector('#aiText');
+      const aiFill = async (btn) => {
+        const text = (aiText.value || '').trim();
+        if (!text) { aiText.focus(); return toast('আগে কিছু লিখুন', 'err'); }
+        await withBusy(btn, async () => {
+          try { applyDraft(await post('/api/ai/sale-draft', { text, teamId })); } catch (err) { errToast(err); }
+        });
+      };
+      if (aiText) aiText.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); aiFill(m.querySelector('[data-act=aiFill]')); } });
+
       m.addEventListener('click', async (e) => {
+        const pb = e.target.closest('[data-pay]'); if (pb) { setPay(pb.dataset.pay === '1'); if (pb.dataset.pay === '1' && !f.p_amount.value && lastTotal) f.p_amount.value = Math.round(lastTotal); recalc(); return; }
+        const mb = e.target.closest('[data-method]'); if (mb) { setMethod(mb.dataset.method); return; }
+        const ci = e.target.closest('[data-cid]'); if (ci) { setClient(ci.dataset.cid); return; }
         const a = e.target.closest('[data-act]'); if (!a) return;
         const act = a.dataset.act;
+        if (act === 'aiFill') aiFill(a);
+        if (act === 'aiEx') { aiText.value = a.textContent; aiText.focus(); }
+        if (act === 'aiMic') {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const r = new SR();
+          r.lang = 'bn-BD'; r.interimResults = false; a.classList.add('rec');
+          r.onresult = (ev) => { aiText.value = (aiText.value ? aiText.value + ' ' : '') + ev.results[0][0].transcript; };
+          r.onend = () => a.classList.remove('rec'); r.onerror = () => a.classList.remove('rec'); r.start();
+        }
+        if (act === 'changeClient') { setClient(''); cq.value = ''; cq.focus(); }
+        if (act === 'newFromQuery') { const q = cq.value.trim(); const isPhone = /^[+\d\s-]{6,}$/.test(bnDigits(q)); openNew(isPhone ? '' : q, isPhone ? bnDigits(q) : ''); }
+        if (act === 'payFull') { f.p_amount.value = Math.round(lastTotal); recalc(); }
+        if (act === 'payHalf') { f.p_amount.value = Math.round(lastTotal / 2); recalc(); }
         if (act === 'addItem') { m.querySelector('#items').insertAdjacentHTML('beforeend', itemRow()); recalc(); }
         if (act === 'unlockRate') {
           const row = a.closest('[data-item]'); const inp = row.querySelector('[name=clientRate]');
@@ -235,14 +402,15 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
           recalc();
         }
         if (act === 'rmItem') { if (m.querySelectorAll('[data-item]').length > 1) a.closest('[data-item]').remove(); recalc(); }
-        if (act === 'newClient') { const box = m.querySelector('#newClientBox'); box.classList.toggle('hide'); if (!box.classList.contains('hide')) { sel.value = ''; box.querySelector('input').focus(); } }
+        if (act === 'newClient') { if (newBox.classList.contains('hide')) openNew(); else newBox.classList.add('hide'); }
+        if (act === 'cancelNew') newBox.classList.add('hide');
         if (act === 'save') {
           e.preventDefault();
           await withBusy(a, async () => {
             try {
               const d = formData(f);
               let cid = d.clientId;
-              if (!m.querySelector('#newClientBox').classList.contains('hide') && (d.c_name || d.c_pageName)) {
+              if (!newBox.classList.contains('hide') && (d.c_name || d.c_pageName)) {
                 try {
                   const c = await post('/api/clients', { teamId, name: d.c_name, pageName: d.c_pageName, phone: d.c_phone, pageLink: d.c_pageLink, businessType: d.c_businessType, source: d.c_source });
                   cid = c._id;
@@ -253,18 +421,20 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
               if (items.some((x) => !x)) throw new Error('প্রতিটা লাইনে সার্ভিস বাছাই করুন');
               const splits = [...splitBox.querySelectorAll('[data-mem]')].filter((b) => b.checked).map((b) => ({ memberId: b.dataset.mem, pct: Number(splitBox.querySelector(`[data-pct="${b.dataset.mem}"]`).value) }));
               const payload = { teamId, clientId: cid, date: d.date, status: d.status, items, discount: d.discount, discountReason: d.discountReason, endDate: d.endDate || null, note: d.note, memberSplits: splits, leadId };
-              if (!editing && Number(d.p_amount) > 0) {
+              if (!editing && d.p_on && Number(d.p_amount) > 0) {
+                if (!d.p_method) throw new Error('পেমেন্টের মাধ্যম বাছাই করুন');
                 const file = f.querySelector('[name=p_proof]').files[0];
                 payload.payment = { amount: d.p_amount, method: d.p_method, trxId: d.p_trxId, date: d.date, proof: file ? await uploadImage(file) : '' };
               }
               const out = editing ? await put('/api/sales/' + sale._id, payload) : await post('/api/sales', payload);
-              toast(editing ? 'সেল আপডেট হয়েছে' : `সেল সেভ হয়েছে — ${tk(out.total)}`, 'ok');
+              toast(editing ? 'সেল আপডেট হয়েছে' : `🎉 সেল সেভ হয়েছে — ${tk(out.total)}`, 'ok');
               close();
               if (onSaved) onSaved(out);
             } catch (err) { errToast(err); }
           });
         }
       });
+      if (!editing && window.innerWidth > 860) setTimeout(() => (cIdInput.value ? null : cq.focus()), 60);
     },
   });
 }
