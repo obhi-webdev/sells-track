@@ -92,7 +92,7 @@ export async function settingsPage(el) {
       <form id="co" class="form-grid" style="margin-top:10px">${[['name', 'নাম'], ['tagline', 'ট্যাগলাইন'], ['address', 'ঠিকানা'], ['phone', 'ফোন'], ['email', 'ইমেইল'], ['site', 'ওয়েবসাইট']].map(([k, l]) => `<label class="field">${l}<input name="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</form>
       <label class="field full" style="margin-top:12px">ইনভয়েসের শর্তাবলি <span class="hint">প্রতি লাইনে একটা শর্ত · **লেখা** দিলে বোল্ড হবে</span><textarea id="invTerms" rows="9">${esc(st.invoiceTerms || '')}</textarea></label>
       <button class="btn primary" data-act="saveCo" style="margin-top:12px">সেভ</button></div>
-    <div class="card span2" id="smsCard"><h2>${icon('send', 'ico')} SMS — পেমেন্ট কনফার্মেশন</h2><div class="small muted">লোড হচ্ছে…</div></div>
+    <div class="card span2" id="smsCard"><h2>${icon('send', 'ico')} SMS</h2><div class="small muted">লোড হচ্ছে…</div></div>
     <div class="card"><h2>${icon('lock', 'ico')} মাস লক</h2><p class="small muted">লক করা মাসে টিম আর এন্ট্রি বদলাতে পারবে না। PDF রিপোর্ট নেওয়ার আগে লক করুন।</p>
       ${recent.map((m) => { const closed = (months.find((x) => x._id === m) || {}).closed; return `<div class="list-item"><div class="grow">${monthName(m)}</div>${closed ? '<span class="chip">লক</span>' : ''}<button class="btn sm" data-act="${closed ? 'open' : 'close'}" data-m="${m}">${icon(closed ? 'unlock' : 'lock')} ${closed ? 'আনলক' : 'লক করুন'}</button></div>`; }).join('')}</div>
     <div class="card"><h2>${icon('download', 'ico')} ব্যাকআপ</h2><p class="small muted">পুরো ডেটাবেস একটা ফাইলে ডাউনলোড করুন। সপ্তাহে একবার রাখা ভালো।</p><a class="btn" href="/api/backup">${icon('download')} ব্যাকআপ ডাউনলোড</a></div>` : ''}
@@ -147,12 +147,12 @@ async function smsSettings(box) {
   let c;
   try { c = await get('/api/sms'); } catch (e) { box.innerHTML = `<h2>SMS</h2><div class="small muted">${esc(e.message)}</div>`; return; }
   const sample = (tpl) => tpl.replace(/\{name\}/g, 'Rahim').replace(/\{amount\}/g, '5,000').replace(/\{method\}/g, 'City Bank').replace(/\{trx\}/g, ' (TrxID: CB12345678)').replace(/\{trxid\}/g, 'CB12345678').replace(/\{invoice\}/g, 'MB-261206-A1B2').replace(/\{due\}/g, '0').replace(/\{total\}/g, '5,000').replace(/\{date\}/g, S.today).replace(/\{company\}/g, 'MOAS BD').replace(/\s+/g, ' ').trim();
-  box.innerHTML = `<div class="row between"><h2>${icon('send', 'ico')} SMS — পেমেন্ট কনফার্মেশন</h2>
+  box.innerHTML = `<div class="row between"><h2>${icon('send', 'ico')} SMS</h2>
       <label class="switch"><input type="checkbox" id="smsOn" ${c.enabled ? 'checked' : ''}><span></span><b>${c.enabled ? 'চালু' : 'বন্ধ'}</b></label></div>
     <p class="small muted">পেমেন্ট কনফার্মেশন, ইনভয়েস আর ঈদ/অফারের SMS — সব আপনার মাস্কিং SMS দিয়ে যাবে। সব ইতিহাস আর ক্যাম্পেইন <a href="#/sms">SMS রুমে</a>।</p>
     <form id="smsF" class="form-grid" style="margin-top:8px">
       <label class="field">SMS কোম্পানি<select name="provider">${Object.entries(c.presets).map(([k, v]) => `<option value="${k}" ${c.provider === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-      <label class="field">পেমেন্ট SMS কখন যাবে<select name="trigger"><option value="manual" ${c.trigger === 'manual' ? 'selected' : ''}>আমি টিক দিলে তবেই (সাজেস্টেড)</option><option value="verified" ${c.trigger === 'verified' ? 'selected' : ''}>প্রতিটা পেমেন্ট ভেরিফাই হলে নিজে থেকে</option><option value="added" ${c.trigger === 'added' ? 'selected' : ''}>প্রতিটা পেমেন্ট এন্ট্রি দিলেই নিজে থেকে</option></select></label>
+      <div class="field small muted">নতুন সেল/ইনভয়েসে "SMS পাঠাবেন? হ্যাঁ" দিলে শুধু ইনভয়েস SMS (ধন্যবাদ সহ) যায়। পেমেন্ট SMS শুধু আপনি নিজে পাঠালে যায়।</div>
       <label class="field">API Key<input name="apiKey" value="${esc(c.apiKey)}" placeholder="${c.hasKey ? '' : 'SMS প্যানেল থেকে API key'}" autocomplete="off"></label>
       <label class="field sms-reve ${c.provider === 'reve' ? '' : 'hide'}">Secret Key <span class="hint">REVE → Client → HTTP Profile → MOAS_BD → view</span><input name="secretKey" value="${esc(c.secretKey)}" placeholder="${c.hasSecret ? '' : 'REVE প্যানেল থেকে Secret key'}" autocomplete="off"></label>
       <label class="field">Sender ID (মাস্কিং নাম)<input name="senderId" value="${esc(c.senderId)}" placeholder="যেমন MOAS BD."></label>
@@ -164,10 +164,10 @@ async function smsSettings(box) {
           <label class="field">সফল হলে উত্তরে যা থাকে <span class="hint">ঐচ্ছিক</span><input name="okText" value="${esc(c.okText)}" placeholder="যেমন success"></label>
         </div>
       </div>
-      <label class="field full">মেসেজ <span class="hint" id="smsCount"></span><textarea name="template" rows="3">${esc(c.template)}</textarea>
+      <label class="field full">পেমেন্ট SMS (ম্যানুয়াল) <span class="hint" id="smsCount"></span><textarea name="template" rows="3">${esc(c.template)}</textarea>
         <span class="ph-chips">${PLACEHOLDERS.map(([k, l]) => `<button type="button" class="chip" data-ph="${k}" title="${esc(l)}">${k}</button>`).join('')}<button type="button" class="chip" data-reset>ডিফল্ট মেসেজ</button></span></label>
       <div class="full sms-preview"><small>ক্লায়েন্ট যা পাবে (উদাহরণ)</small><div id="smsPrev"></div></div>
-      <label class="field full">ইনভয়েস SMS <span class="hint">সেল থেকে "SMS-এ ইনভয়েস" চাপলে যায় · {name} {invoice} {total} {paid} {due} {link}</span><textarea name="invoiceTemplate" rows="2">${esc(c.invoiceTemplate)}</textarea></label>
+      <label class="field full">ইনভয়েস SMS <span class="hint">নতুন ইনভয়েসে "হ্যাঁ" দিলে বা "SMS-এ ইনভয়েস" চাপলে যায় · {name} {invoice} {total} {paid} {due} {link}</span><textarea name="invoiceTemplate" rows="2">${esc(c.invoiceTemplate)}</textarea></label>
     </form>
     <div class="row" style="margin-top:12px"><button class="btn primary" data-sms-save>${icon('check')} সেভ</button></div>
     <div class="sms-testbox"><label for="smsTestNo"><b>টেস্ট SMS</b> <span class="small muted">যে নাম্বারে টেস্ট যাবে (যেমন 01XXXXXXXXX)</span></label>
