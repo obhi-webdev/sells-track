@@ -20,7 +20,7 @@ const ROUTES = {
   clients: { page: clientsPage, title: 'ক্লায়েন্ট' },
   leads: { page: leadsPage, title: 'লিড রুম' },
   ai: { page: ceoAiPage, title: 'CEO AI', ceo: true },
-  sms: { page: smsPage, title: 'SMS রুম', ceo: true },
+  sms: { page: smsPage, title: 'SMS রুম' },
   payments: { page: paymentsPage, title: 'পেমেন্ট', staff: true },
   refunds: { page: refundsPage, title: 'রিফান্ড রুম' },
   targets: { page: targetsPage, title: 'টার্গেট ও বোনাস' },
@@ -53,7 +53,7 @@ function navFor() {
     ['', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
-    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম')]],
+    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম')]],
     ['টিম', [L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
   ];
 }

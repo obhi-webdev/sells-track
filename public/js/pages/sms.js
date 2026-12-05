@@ -1,5 +1,5 @@
 // SMS room (CEO): every SMS sent, who got it, success / failed, and campaigns for Eid, offers etc.
-import { S, get, post, esc, icon, mount, modal, confirmBox, toast, errToast, withBusy, dateFmt } from '../ui.js';
+import { S, get, post, esc, icon, mount, modal, confirmBox, toast, errToast, withBusy, dateFmt, isCeo, teamById } from '../ui.js';
 
 const KIND = { payment: 'পেমেন্ট', invoice: 'ইনভয়েস', campaign: 'ক্যাম্পেইন', test: 'টেস্ট' };
 const OCCASIONS = [
@@ -15,13 +15,14 @@ const when = (iso) => { const d = String(iso || ''); return d ? `${dateFmt(d.sli
 const bdOk = (p) => /^(?:\+?88)?01[3-9]\d{8}$/.test(String(p || '').replace(/[^\d+]/g, ''));
 
 export async function smsPage(el) {
-  const [log, camps] = await Promise.all([get('/api/sms/log?limit=300'), get('/api/sms/campaigns')]);
+  const ceo = isCeo();
+  const [log, camps] = await Promise.all([get('/api/sms/log?limit=300'), ceo ? get('/api/sms/campaigns') : Promise.resolve([])]);
   const st = log.stats;
   const ready = S.settings.smsReady;
   const html = `
-  <div class="page-head"><div><h1>SMS রুম</h1><p>কাকে কবে কোন SMS গেছে, কোনটা যায়নি — আর ঈদ, অফার বা যেকোনো উপলক্ষে একসাথে অনেক ক্লায়েন্টকে SMS</p></div>
-    <button class="btn primary" data-act="compose" ${ready ? '' : 'disabled'}>${icon('send')} নতুন SMS ক্যাম্পেইন</button></div>
-  ${ready ? '' : `<div class="card sms-warn">${icon('send')}<div><b>SMS এখনো চালু হয়নি</b><span>সেটিংস → SMS থেকে API key দিয়ে চালু করুন, তারপর এখান থেকে পাঠাতে পারবেন।</span></div><a class="btn sm" href="#/settings">সেটিংসে যান</a></div>`}
+  <div class="page-head"><div><h1>SMS রুম</h1><p>${ceo ? 'কাকে কবে কোন SMS গেছে, কোনটা যায়নি — আর ঈদ, অফার বা যেকোনো উপলক্ষে একসাথে অনেক ক্লায়েন্টকে SMS' : 'আপনার টিম থেকে ক্লায়েন্টদের কাছে কোন SMS গেছে, কোনটা যায়নি'}</p></div>
+    ${ceo ? `<button class="btn primary" data-act="compose" ${ready ? '' : 'disabled'}>${icon('send')} নতুন SMS ক্যাম্পেইন</button>` : ''}</div>
+  ${ready ? '' : `<div class="card sms-warn">${icon('send')}<div><b>SMS এখনো চালু হয়নি</b><span>${ceo ? 'সেটিংস → SMS থেকে API key দিয়ে চালু করুন, তারপর পাঠাতে পারবেন।' : 'CEO সেটিংস থেকে SMS চালু করলে সেল আর পেমেন্ট থেকে SMS পাঠাতে পারবেন।'}</span></div>${ceo ? '<a class="btn sm" href="#/settings">সেটিংসে যান</a>' : ''}</div>`}
   <div class="sms-kpis">
     <div class="sk"><small>মোট পাঠানো</small><b>${st.ok}</b><span>${st.parts} SMS খরচ</span></div>
     <div class="sk"><small>এই মাসে</small><b>${st.month}</b><span>সফল</span></div>
@@ -55,7 +56,7 @@ export async function smsPage(el) {
       const rows = log.rows.filter((l) => (!f || (f === 'ok' ? l.ok : !l.ok)) && (!k.value || l.kind === k.value) && (!t || [l.client, l.to, l.message, l.campaign].join(' ').toLowerCase().includes(t)));
       box.innerHTML = rows.length ? rows.map((l) => `<div class="sms-item ${l.ok ? 'ok' : 'bad'}">
         <span class="st">${l.ok ? '✓' : '✕'}</span>
-        <div class="who"><b>${esc(l.client || (l.kind === 'test' ? 'টেস্ট' : '—'))}</b><small>${esc(l.to || '')}</small></div>
+        <div class="who"><b>${esc(l.client || (l.kind === 'test' ? 'টেস্ট' : '—'))}</b><small>${esc(l.to || '')}</small>${ceo && l.teamId ? `<small class="tm">${esc(teamById(l.teamId).name || '')}</small>` : ''}</div>
         <div class="msg"><span class="kind">${esc(KIND[l.kind] || l.kind || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''}</span><p>${esc(l.message || '')}</p>${l.ok ? '' : `<em>যায়নি: ${esc(l.result || '')}</em>`}</div>
         <time>${when(l.at)}</time></div>`).join('') : `<div class="empty">${log.rows.length ? 'এই ফিল্টারে কিছু নেই' : 'এখনো কোনো SMS পাঠানো হয়নি'}</div>`;
     };

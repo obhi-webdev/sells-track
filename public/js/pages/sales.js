@@ -134,14 +134,14 @@ async function sendInvoiceSms(saleId, btn) {
     try { await post(`/api/sales/${saleId}/sms`, {}); toast('SMS পাঠানো হয়েছে ✓', 'ok'); if (btn) { btn.disabled = true; btn.innerHTML = `${icon('check')} SMS গেছে`; } } catch (e) { errToast(e); }
   });
 }
-function savedModal(out, { paySms = false } = {}) {
+function savedModal(out) {
   modal({
     title: '🎉 সেল সেভ হয়েছে',
     body: `<div class="saved-box"><div class="saved-ic">${icon('check')}</div>
       <b>${esc((out.client && out.client.name) || '')}</b><span>মোট ${tk(out.total)} · ${out.due > 0 ? `বাকি ${tk(out.due)}` : 'সম্পূর্ণ পরিশোধিত'}</span>
       <p>ক্লায়েন্টকে এখনই ইনভয়েস পাঠিয়ে দিন — এক ক্লিকে WhatsApp খুলবে, মেসেজ আর লিংক রেডি থাকবে।</p>
-      ${paySms ? `<div class="saved-note">${icon('send')} পেমেন্ট কনফার্মেশন SMS পাঠানো হচ্ছে</div>` : ''}</div>`,
-    foot: `<button class="btn" data-close>পরে</button><a class="btn" href="#/invoice/${out._id}" data-close>${icon('eye')} ইনভয়েস</a>${S.settings.smsReady ? `<button class="btn" data-sms>${icon('send')} SMS-এ ইনভয়েস</button>` : ''}<button class="btn wa-primary" data-wa>${icon('whatsapp')} WhatsApp-এ পাঠান</button>`,
+      ${out.sms ? (out.sms.ok ? `<div class="saved-note">${icon('check')} ইনভয়েসের SMS ক্লায়েন্টের নাম্বারে চলে গেছে</div>` : `<div class="saved-note bad">SMS যায়নি: ${esc(out.sms.error || '')}</div>`) : ''}</div>`,
+    foot: `<button class="btn" data-close>পরে</button><a class="btn" href="#/invoice/${out._id}" data-close>${icon('eye')} ইনভয়েস</a>${S.settings.smsReady && !(out.sms && out.sms.ok) ? `<button class="btn" data-sms>${icon('send')} SMS-এ ইনভয়েস</button>` : ''}<button class="btn wa-primary" data-wa>${icon('whatsapp')} WhatsApp-এ পাঠান</button>`,
     onMount: (m, close) => {
       m.querySelector('[data-wa]').onclick = () => { sendInvoiceWA(out._id); close(); };
       const sb = m.querySelector('[data-sms]'); if (sb) sb.onclick = () => sendInvoiceSms(out._id, sb);
@@ -198,7 +198,7 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         <div class="field" style="margin-top:10px">কোন মাধ্যমে<input type="hidden" name="p_method">
           <div class="mchips">${pm.map((x) => `<button type="button" data-method="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
         <label class="field" style="margin-top:10px">স্ক্রিনশট <span class="hint">ঐচ্ছিক</span><input name="p_proof" type="file" accept="image/*"></label>
-        <label class="sms-opt ${S.settings.smsReady ? '' : 'hide'}"><input type="checkbox" name="p_sms"><span>${icon('send')}</span><div><b>ক্লায়েন্টকে কনফার্মেশন SMS পাঠান</b><small>টিক দিলে পেমেন্ট সেভ হওয়ার সাথে সাথে SMS যাবে</small></div></label>
+        
       </div>`)}
     ${sec(editing ? '৩' : '৪', 'অন্যান্য', '', `
       <div class="form-grid">
@@ -209,6 +209,13 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         <label class="field">সার্ভিস শেষ হবে <span class="hint">রিনিউ রিমাইন্ডারের জন্য</span><input name="endDate" type="date" value="${sale && sale.endDate ? sale.endDate : ''}"></label>
         <label class="field">নোট<input name="note" value="${esc(sale ? sale.note || '' : '')}"></label>
       </div>`)}
+    ${editing ? '' : `<section class="sf-sec sf-smsq ${S.settings.smsReady ? '' : 'off'}">
+      <div class="sf-sms-row">
+        <span class="sf-sms-ic">${icon('send')}</span>
+        <div class="grow"><b>ক্লায়েন্টকে SMS পাঠাবেন?</b><small id="smsTo">${S.settings.smsReady ? 'হ্যাঁ দিলে সাবমিট করার সাথে সাথে ইনভয়েসের SMS (মোট, পরিশোধ, বাকি আর লিংক) ক্লায়েন্টের নাম্বারে যাবে' : 'SMS এখনো চালু হয়নি — CEO সেটিংস → SMS থেকে চালু করলে এখান থেকে পাঠানো যাবে'}</small></div>
+        <input type="hidden" name="sendSms" value="">
+        <div class="seg" id="smsSeg"><button type="button" data-sms="0" class="on">না</button><button type="button" data-sms="1" ${S.settings.smsReady ? '' : 'disabled'}>হ্যাঁ</button></div>
+      </div></section>`}
     <div class="sf-sum">
       <div><small>মোট বিল <span id="bandPrev"></span></small><b class="num" id="totalPrev">৳0</b></div>
       ${editing ? '' : `<div><small>পেমেন্ট</small><b class="num" id="payPrev">৳0</b></div><div><small>বাকি</small><b class="num" id="duePrev">৳0</b></div>`}
@@ -238,6 +245,7 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
             <span class="cmeta">${c.salesCount ? `${c.salesCount}টা সেল` : 'নতুন'}${c.due > 0 ? ` · <em>বাকি ${tk(c.due)}</em>` : ''}</span>
             <button type="button" class="sf-link" data-act="changeClient">বদলান</button>`;
         }
+        try { showSmsTo(); } catch { /* defined a few lines later */ }
       };
       const renderList = () => {
         const q = norm(cq.value.trim());
@@ -267,6 +275,14 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         if (phone) newBox.querySelector('[name=c_phone]').value = phone;
         (name ? newBox.querySelector('[name=c_phone]') : newBox.querySelector('input')).focus();
       };
+      const showSmsTo = () => {
+        const el2 = m.querySelector('#smsTo'); if (!el2 || !S.settings.smsReady) return;
+        if (!f.sendSms.value) { el2.textContent = 'হ্যাঁ দিলে সাবমিট করার সাথে সাথে ইনভয়েসের SMS (মোট, পরিশোধ, বাকি আর লিংক) ক্লায়েন্টের নাম্বারে যাবে'; return; }
+        const c = clients.find((x) => x._id === cIdInput.value);
+        const ph = !newBox.classList.contains('hide') ? newBox.querySelector('[name=c_phone]').value.trim() : (c && c.phone) || '';
+        el2.innerHTML = ph ? `✓ সাবমিট করলে <b>${esc(ph)}</b> নাম্বারে ইনভয়েসের SMS যাবে` : '<span style="color:#DC2626">⚠ এই ক্লায়েন্টের ফোন নাম্বার নেই — নাম্বার দিন, নাহলে SMS যাবে না</span>';
+      };
+      m.addEventListener('input', (e) => { if (e.target.name === 'c_phone') showSmsTo(); });
       setClient(sale ? sale.clientId : clientId);
 
       const splitBox = m.querySelector('#splitBox');
@@ -424,6 +440,8 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
       if (aiText) aiText.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); aiFill(m.querySelector('[data-act=aiFill]')); } });
 
       m.addEventListener('click', async (e) => {
+        const sb = e.target.closest('[data-sms]');
+        if (sb && !sb.disabled) { f.sendSms.value = sb.dataset.sms === '1' ? '1' : ''; m.querySelectorAll('[data-sms]').forEach((x) => x.classList.toggle('on', x === sb)); showSmsTo(); return; }
         const pb = e.target.closest('[data-pay]'); if (pb) { setPay(pb.dataset.pay === '1'); if (pb.dataset.pay === '1' && !f.p_amount.value && lastTotal) f.p_amount.value = Math.round(lastTotal); recalc(); return; }
         const mb = e.target.closest('[data-method]'); if (mb) { setMethod(mb.dataset.method); return; }
         const ci = e.target.closest('[data-cid]'); if (ci) { setClient(ci.dataset.cid); return; }
@@ -467,17 +485,17 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
               const items = readItems();
               if (items.some((x) => !x)) throw new Error('প্রতিটা লাইনে সার্ভিস বাছাই করুন');
               const splits = [...splitBox.querySelectorAll('[data-mem]')].filter((b) => b.checked).map((b) => ({ memberId: b.dataset.mem, pct: Number(splitBox.querySelector(`[data-pct="${b.dataset.mem}"]`).value) }));
-              const payload = { teamId, clientId: cid, date: d.date, status: d.status, items, discount: d.discount, discountReason: d.discountReason, endDate: d.endDate || null, note: d.note, memberSplits: splits, leadId };
+              const payload = { sendSms: !editing && !!d.sendSms, teamId, clientId: cid, date: d.date, status: d.status, items, discount: d.discount, discountReason: d.discountReason, endDate: d.endDate || null, note: d.note, memberSplits: splits, leadId };
               if (!editing && d.p_on && Number(d.p_amount) > 0) {
                 if (!d.p_method) throw new Error('পেমেন্টের মাধ্যম বাছাই করুন');
                 const file = f.querySelector('[name=p_proof]').files[0];
-                payload.payment = { amount: d.p_amount, method: d.p_method, trxId: d.p_trxId, date: d.date, proof: file ? await uploadImage(file) : '', sendSms: !!d.p_sms };
+                payload.payment = { amount: d.p_amount, method: d.p_method, trxId: d.p_trxId, date: d.date, proof: file ? await uploadImage(file) : '', };
               }
               const out = editing ? await put('/api/sales/' + sale._id, payload) : await post('/api/sales', payload);
               if (editing) toast('সেল আপডেট হয়েছে', 'ok');
               close();
               if (onSaved) onSaved(out);
-              if (!editing) savedModal(out, { paySms: !!(payload.payment && payload.payment.sendSms) });
+              if (!editing) savedModal(out);
             } catch (err) { errToast(err); }
           });
         }
@@ -521,7 +539,7 @@ export async function openSaleDrawer(id) {
           <label class="field">TrxID<input name="trxId"></label>
           <label class="field">তারিখ<input name="date" type="date" value="${S.today}"></label>
           <label class="field full">স্ক্রিনশট (ঐচ্ছিক)<input name="proof" type="file" accept="image/*"></label>
-        </div><label class="sms-opt ${S.settings.smsReady ? '' : 'hide'}"><input type="checkbox" name="sendSms"><span>${icon('send')}</span><div><b>ক্লায়েন্টকে কনফার্মেশন SMS পাঠান</b><small>টিক দিলে পেমেন্ট সেভ হওয়ার সাথে সাথে SMS যাবে</small></div></label><button class="btn primary sm" style="margin-top:10px" data-act="addPay">${icon('plus')} পেমেন্ট যোগ করুন</button></form>` : ''}
+        </div><label class="sms-opt ${S.settings.smsReady ? '' : 'off'}"><input type="checkbox" name="sendSms" ${S.settings.smsReady ? '' : 'disabled'}><span>${icon('send')}</span><div><b>ক্লায়েন্টকে কনফার্মেশন SMS পাঠান</b><small>${S.settings.smsReady ? 'টিক দিলে পেমেন্ট সেভ হওয়ার সাথে সাথে SMS যাবে' : 'SMS এখনো চালু হয়নি — CEO সেটিংস থেকে চালু করলে পাঠানো যাবে'}</small></div></label><button class="btn primary sm" style="margin-top:10px" data-act="addPay">${icon('plus')} পেমেন্ট যোগ করুন</button></form>` : ''}
       </div>
       ${s.refunds.length ? `<div><h3>রিফান্ড</h3>${s.refunds.map((r) => `<div class="list-item"><div class="grow"><b>${tk(r.amount)}</b> <span class="small muted">${esc(r.reason || '')}</span></div><span class="chip ${r.status === 'pending' ? 'warn' : r.status === 'rejected' ? '' : 'bad'}">${r.status}</span></div>`).join('')}</div>` : ''}
     </div>`;

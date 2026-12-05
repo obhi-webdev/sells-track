@@ -880,3 +880,16 @@ td.row-acts { width: 44px; text-align: right; }
   .sms-item { grid-template-columns: 26px 1fr; } .sms-item .msg { grid-column: 1 / -1; } .sms-item time { grid-column: 2; grid-row: 1; justify-self: end; }
   .camp { flex-wrap: wrap; }
 }
+.sms-item .who small.tm { display: block; color: var(--accent-ink, var(--accent)); font-weight: 650; }
+.sf-smsq { padding: 14px 18px; }
+.sf-sms-row { display: flex; align-items: center; gap: 12px; }
+.sf-sms-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: #F0FDF4; color: #16A34A; flex: none; }
+.sf-sms-ic svg { width: 20px; height: 20px; }
+.sf-sms-row b { display: block; font-size: 1rem; } .sf-sms-row small { display: block; font-size: .82rem; color: var(--muted); }
+#smsSeg button[data-sms="1"].on { background: #16A34A; color: #fff; }
+#smsSeg button:disabled { opacity: .45; cursor: not-allowed; }
+.sf-smsq.off .sf-sms-ic { background: var(--surface-2); color: var(--muted); }
+.sms-opt.off { opacity: .6; cursor: not-allowed; }
+.saved-note.bad { background: #FEF2F2; color: #B91C1C; }
+@media screen and (max-width: 600px) { .sf-sms-row { flex-wrap: wrap; } .sf-sms-row .seg { margin-left: 52px; } }
+.sf-sms-row small b { display: inline; font-size: inherit; color: #166534; }
