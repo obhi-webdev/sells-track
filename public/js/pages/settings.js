@@ -90,6 +90,7 @@ export async function settingsPage(el) {
       </form><button class="btn primary" data-act="saveBiz" style="margin-top:12px">সেভ</button></div>
     <div class="card"><h2>${icon('store', 'ico')} ইনভয়েসের তথ্য</h2>
       <form id="co" class="form-grid" style="margin-top:10px">${[['name', 'নাম'], ['tagline', 'ট্যাগলাইন'], ['address', 'ঠিকানা'], ['phone', 'ফোন'], ['email', 'ইমেইল'], ['site', 'ওয়েবসাইট']].map(([k, l]) => `<label class="field">${l}<input name="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</form>
+      <label class="field full" style="margin-top:12px">ইনভয়েসের শর্তাবলি <span class="hint">প্রতি লাইনে একটা শর্ত · **লেখা** দিলে বোল্ড হবে</span><textarea id="invTerms" rows="9">${esc(st.invoiceTerms || '')}</textarea></label>
       <button class="btn primary" data-act="saveCo" style="margin-top:12px">সেভ</button></div>
     <div class="card"><h2>${icon('lock', 'ico')} মাস লক</h2><p class="small muted">লক করা মাসে টিম আর এন্ট্রি বদলাতে পারবে না। PDF রিপোর্ট নেওয়ার আগে লক করুন।</p>
       ${recent.map((m) => { const closed = (months.find((x) => x._id === m) || {}).closed; return `<div class="list-item"><div class="grow">${monthName(m)}</div>${closed ? '<span class="chip">লক</span>' : ''}<button class="btn sm" data-act="${closed ? 'open' : 'close'}" data-m="${m}">${icon(closed ? 'unlock' : 'lock')} ${closed ? 'আনলক' : 'লক করুন'}</button></div>`; }).join('')}</div>
@@ -107,7 +108,7 @@ export async function settingsPage(el) {
         toast('সেভ হয়েছে — নতুন সেলে নতুন রেট প্রযোজ্য হবে', 'ok');
       } catch (e) { errToast(e); }
     }),
-    saveCo: async () => { const d = formData(document.getElementById('co')); await put('/api/settings', { company: d }); S.settings.company = { ...S.settings.company, ...d }; toast('সেভ হয়েছে', 'ok'); },
+    saveCo: async () => { const d = formData(document.getElementById('co')); const invoiceTerms = document.getElementById('invTerms').value; await put('/api/settings', { company: d, invoiceTerms }); S.settings.company = { ...S.settings.company, ...d }; S.settings.invoiceTerms = invoiceTerms; toast('সেভ হয়েছে', 'ok'); },
     close: async (b) => { if (await confirmBox(`${monthName(b.dataset.m)} লক করবেন?`)) { await post(`/api/months/${b.dataset.m}/close`); S.closedMonths.push(b.dataset.m); window.dispatchEvent(new Event('mst:refresh')); } },
     open: async (b) => { await post(`/api/months/${b.dataset.m}/open`); S.closedMonths = S.closedMonths.filter((x) => x !== b.dataset.m); window.dispatchEvent(new Event('mst:refresh')); },
   }, (root) => {

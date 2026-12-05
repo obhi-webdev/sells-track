@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Invoice · MOAS BD</title>
+  <link rel="icon" href="/img/favicon-v6-32.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Hind+Siliguri:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/invoice.css">
+  <style>
+    body { margin: 0; padding: 20px 12px 40px; background: linear-gradient(180deg, #FFF7ED, #F1F5F9 260px); font-family: 'Inter', 'Hind Siliguri', system-ui, sans-serif; color: #0F172A; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid #E2E8F0; background: #fff; font: inherit; font-weight: 650; font-size: 14px; color: #0F172A; cursor: pointer; text-decoration: none; }
+    .btn.primary { background: linear-gradient(90deg, #FF5C00, #EF4444); border: 0; color: #fff; }
+    .msg { max-width: 520px; margin: 80px auto; text-align: center; padding: 30px; border-radius: 18px; background: #fff; box-shadow: 0 20px 40px -24px rgba(0,0,0,.3); }
+    .msg .big { font-size: 46px; } .loading { text-align: center; padding: 80px 0; color: #64748B; }
+    @media (max-width: 760px) { body { padding: 0 0 30px; } .inv-bar, .inv-ok { margin: 0 0 10px; border-radius: 0; } .inv-bar { padding: 10px 12px 0; } }
+  </style>
+</head>
+<body>
+  <div id="app"><div class="loading">Loading invoice…</div></div>
+  <script type="module" src="/js/verify.js"></script>
+</body>
+</html>

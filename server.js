@@ -84,6 +84,7 @@ async function handleApi(req, res, url) {
   const isHttps = req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === '1';
   const ctx = {
     query: Object.fromEntries(url.searchParams), params: {}, body: {}, uploadDir: UPLOAD_DIR, user: null,
+    origin: process.env.PUBLIC_URL || `${(req.headers['x-forwarded-proto'] || 'http').split(',')[0]}://${req.headers['x-forwarded-host'] || req.headers.host}`,
     setCookie(token) {
       res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${auth.TOKEN_HOURS * 3600}${isHttps ? '; Secure' : ''}`);
     },
@@ -131,7 +132,8 @@ const server = http.createServer(async (req, res) => {
   // static
   let file = path.normalize(path.join(PUBLIC_DIR, p));
   if (!file.startsWith(PUBLIC_DIR)) return send(res, 400, 'Bad path');
-  if (p === '/' || !path.extname(p)) file = path.join(PUBLIC_DIR, 'index.html');
+  if (/^\/v\/[\w-]+\/?$/.test(p)) file = path.join(PUBLIC_DIR, 'v.html'); // public invoice link
+  else if (p === '/' || !path.extname(p)) file = path.join(PUBLIC_DIR, 'index.html');
   return serveFile(res, file, p.startsWith('/js/') || p.startsWith('/css/') ? 'no-cache' : 'public, max-age=3600');
 });
 

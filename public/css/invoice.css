@@ -1,0 +1,95 @@
+/* ===== CLIENT INVOICE (shared by app + public /v/ page) ===== */
+.inv { --o: #FF5C00; --o2: #EF4444; --ink: #0F172A; --mut: #64748B; --line: #E2E8F0; --soft: #F8FAFC;
+  position: relative; overflow: hidden; max-width: 860px; margin: 0 auto; background: #fff; color: var(--ink); border-radius: 18px;
+  box-shadow: 0 30px 60px -30px rgba(15,23,42,.35), 0 0 0 1px rgba(15,23,42,.05); padding: 40px 44px 30px;
+  font-family: 'Inter', 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif; font-size: 13.5px; line-height: 1.5; }
+.inv * { box-sizing: border-box; }
+.inv-stripe { position: absolute; inset: 0 0 auto 0; height: 8px; background: linear-gradient(90deg, var(--o), var(--o2)); }
+.inv-stamp { position: absolute; top: 47%; left: 50%; transform: translate(-50%, -50%) rotate(-14deg); font-weight: 900; font-size: 54px; letter-spacing: .12em; padding: 2px 22px; border: 5px solid; border-radius: 14px; opacity: .1; pointer-events: none; }
+.inv-paid .inv-stamp { color: #16A34A; } .inv-partial .inv-stamp { color: #D97706; } .inv-unpaid .inv-stamp, .inv-cancelled .inv-stamp { color: #DC2626; } .inv-refunded .inv-stamp { color: #7C3AED; }
+.inv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.inv-brand { display: flex; align-items: center; gap: 12px; }
+.inv-brand img { width: 54px; height: 54px; object-fit: contain; }
+.inv-brand b { display: block; font-size: 24px; font-weight: 900; letter-spacing: .02em; }
+.inv-brand small { display: block; font-size: 11.5px; color: var(--mut); }
+.inv-title { text-align: right; }
+.inv-title h1 { margin: 0; font-size: 30px; font-weight: 900; letter-spacing: .18em; color: var(--o); line-height: 1; }
+.inv-no { margin-top: 6px; font-weight: 700; font-size: 14px; letter-spacing: .03em; }
+.inv-status { display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 99px; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.s-paid { background: #DCFCE7; color: #166534; } .s-partial { background: #FEF3C7; color: #92400E; } .s-unpaid, .s-cancelled { background: #FEE2E2; color: #991B1B; } .s-refunded { background: #EDE9FE; color: #5B21B6; }
+.inv-meta { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 16px; margin: 22px 0; align-items: stretch; }
+.inv-box, .inv-facts { padding: 14px; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); }
+.inv-box small, .inv-facts small, .inv-words > small, .inv-tx > small { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--mut); margin-bottom: 4px; }
+.inv-box b { display: block; font-size: 15px; }
+.inv-box span { display: block; color: #334155; font-size: 12.5px; }
+.inv-facts { display: grid; gap: 8px; }
+.inv-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.inv-facts small { margin: 0; }
+.inv-facts b { font-size: 13px; }
+.inv-facts .due { padding-top: 8px; border-top: 1px dashed var(--line); }
+.inv-facts .due b { font-size: 17px; color: var(--o); }
+.inv-qr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; border-radius: 14px; border: 1px solid var(--line); width: 128px; }
+.inv-qr svg { width: 108px; height: 108px; display: block; }
+.inv-qr small { font-size: 10px; font-weight: 700; color: var(--mut); letter-spacing: .04em; }
+.inv-items { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.inv-items th { background: var(--o); color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 11px 12px; text-align: left; }
+.inv-items td { padding: 12px; border-top: 1px solid var(--line); vertical-align: top; }
+.inv-items tbody tr:nth-child(even) td { background: var(--soft); }
+.inv-items td small { display: block; color: var(--mut); font-size: 11.5px; }
+.inv-items td:first-child, .inv-items th:first-child { width: 36px; color: var(--mut); }
+.inv .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inv-sum { display: grid; grid-template-columns: 1fr 300px; gap: 20px; margin-top: 18px; align-items: start; }
+.inv-words b { font-size: 13px; }
+.inv-tx { margin-top: 16px; }
+.inv-tx table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.inv-tx th { text-align: left; font-size: 10.5px; color: var(--mut); text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.inv-tx td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+.inv-totals { border-radius: 14px; border: 1px solid var(--line); overflow: hidden; }
+.inv-totals > div { display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; font-variant-numeric: tabular-nums; }
+.inv-totals > div + div { border-top: 1px solid var(--line); }
+.inv-totals span { color: #334155; } .inv-totals i { color: var(--mut); font-style: normal; font-size: 11px; }
+.inv-totals .strong { background: var(--soft); } .inv-totals .strong b { font-size: 15px; }
+.inv-totals .due { background: linear-gradient(90deg, var(--o), var(--o2)); color: #fff; }
+.inv-totals .due span { color: #fff; font-weight: 700; } .inv-totals .due b { font-size: 18px; }
+.inv-terms { margin-top: 26px; padding: 16px 18px; border-radius: 14px; background: #FFF7ED; border: 1px solid #FED7AA; }
+.inv-terms h3 { margin: 0 0 8px; font-size: 12px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; color: #9A3412; }
+.inv-terms ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 12.5px; color: #1F2937; }
+.inv-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
+.inv-foot b { display: block; font-size: 14px; color: var(--o); }
+.inv-foot span { font-size: 12px; color: var(--mut); }
+.inv-sign { text-align: center; }
+.inv-sign i { display: block; width: 170px; height: 1px; background: #94A3B8; margin-bottom: 6px; }
+.inv-verify { margin-top: 14px; font-size: 11px; color: var(--mut); text-align: center; word-break: break-all; }
+.inv-verify a { color: var(--o); text-decoration: none; }
+@media (max-width: 760px) {
+  .inv { padding: 26px 16px 18px; border-radius: 0; font-size: 13px; }
+  .inv-head { flex-direction: column; } .inv-title { text-align: left; }
+  .inv-meta { grid-template-columns: 1fr 1fr; } .inv-facts { grid-column: 1 / -1; } .inv-qr { grid-column: 1 / -1; width: auto; flex-direction: row; justify-content: flex-start; gap: 12px; }
+  .inv-sum { grid-template-columns: 1fr; }
+  .inv-items th:nth-child(3), .inv-items td:nth-child(3) { display: none; }
+  .inv-foot { flex-direction: column; align-items: flex-start; }
+  .inv-stamp { font-size: 36px; }
+}
+/* toolbar (app + public page) */
+.inv-bar { max-width: 860px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.inv-bar .grow { flex: 1; }
+.inv-ok { max-width: 860px; margin: 0 auto 14px; display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: 14px; background: #F0FDF4; border: 1px solid #BBF7D0; color: #166534; font-size: 14px; }
+.inv-ok b { display: block; font-size: 15px; } .inv-ok span { font-size: 12.5px; color: #15803D; }
+.inv-ok .ic { font-size: 26px; }
+@media print {
+  @page { size: A4; margin: 10mm; }
+  body { background: #fff !important; }
+  .inv { box-shadow: none; border-radius: 0; padding: 0; max-width: none; }
+  .inv-bar, .inv-ok, .no-print { display: none !important; }
+  .inv-items th, .inv-totals .due, .inv-stripe { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .inv-terms, .inv-box, .inv-facts, .inv-items tbody tr td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.inv-facts b, .inv-facts small { white-space: nowrap; }
+@media (min-width: 761px) { .inv-meta { grid-template-columns: 1fr 1fr 1.15fr auto; } }
+@media print {
+  .inv { padding: 16px 4px 0 !important; font-size: 12px; }
+  .inv-head { padding-bottom: 14px; } .inv-meta { margin: 14px 0; gap: 10px; grid-template-columns: 1fr 1fr 1.15fr auto; }
+  .inv-sum { margin-top: 12px; } .inv-terms { margin-top: 14px; padding: 10px 14px; } .inv-terms ol { gap: 1px; font-size: 11.5px; }
+  .inv-foot { margin-top: 14px; padding-top: 10px; } .inv-verify { margin-top: 8px; }
+  .inv-items td { padding: 8px 12px; }
+}

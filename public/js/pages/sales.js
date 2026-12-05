@@ -1,3 +1,4 @@
+import { renderInvoice } from '../invoice-view.js';
 import {
   S, get, post, put, del, qs, esc, tk, usd, pct, icon, mount, modal, confirmBox, toast, errToast, withBusy, uploadImage, formData, download,
   isCeo, isStaff, isTeam, teamById, memberById, monthName, dateFmt, bandChip, statusChip, STATUS, monthClosed,
@@ -543,31 +544,21 @@ export function openRefundForm(s) {
 
 // ======================= INVOICE =======================
 export async function invoicePage(el, { arg }) {
-  const s = await get('/api/sales/' + arg);
-  const c = s.company || {};
-  const no = `MB-${s.date.replace(/-/g, '').slice(2)}-${s._id.slice(0, 4).toUpperCase()}`;
+  const inv = await get(`/api/sales/${arg}/invoice`);
+  const wa = String(inv.client.phone || '').replace(/\D/g, '');
+  const waNum = /^01\d{9}$/.test(wa) ? '88' + wa : wa;
+  const msg = `আসসালামু আলাইকুম ${inv.client.name || ''},\nMOAS BD থেকে আপনার ইনভয়েস ${inv.no}\nমোট: ৳${Math.round(inv.total).toLocaleString('en-IN')} · পরিশোধিত: ৳${Math.round(inv.paid).toLocaleString('en-IN')} · বাকি: ৳${Math.round(inv.due).toLocaleString('en-IN')}\n\nইনভয়েস দেখুন ও ভেরিফাই করুন:\n${inv.url}\n\nধন্যবাদ 🙏`;
   el.innerHTML = `
-  <div class="row between no-print" style="max-width:820px;margin:0 auto 14px"><a class="btn" href="#/sales">← ফিরে যান</a><button class="btn primary" data-print>${icon('print')} প্রিন্ট / PDF</button></div>
-  <div class="invoice">
-    <div class="row between" style="align-items:flex-start">
-      <div><span class="wordmark"><img src="/img/logo-icon.webp" alt=""><span><b>MOAS BD</b><small>Get started with your online advertising here</small></span></span></div>
-      <div class="right"><h2 style="color:#FF5C00">ইনভয়েস</h2><div class="small">নং: <b>${no}</b></div><div class="small">তারিখ: ${dateFmt(s.date)}</div></div>
-    </div>
-    <div class="grid g2" style="margin:28px 0">
-      <div><div class="tiny" style="color:#64748B;text-transform:uppercase;letter-spacing:.05em">বিল প্রাপক</div><b>${esc(s.client.name)}</b><div class="small">${esc(s.client.pageName || '')}</div><div class="small">${esc(s.client.phone || '')}</div></div>
-      <div class="right"><div class="tiny" style="color:#64748B;text-transform:uppercase;letter-spacing:.05em">প্রেরক</div><div class="small">${esc(c.address || '')}</div><div class="small">${esc(c.phone || '')} · ${esc(c.email || '')}</div><div class="small">${esc(c.site || '')}</div></div>
-    </div>
-    <table class="t"><thead><tr><th>#</th><th>সার্ভিস</th><th class="num">বিবরণ</th><th class="num">টাকা</th></tr></thead><tbody>
-      ${s.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td class="num">${i.usd ? `$${i.usd} × ৳${i.clientRate}` : i.pricing === 'unit' ? `${i.qty} ${esc(i.unit)} (৳${i.unitRate}/${i.per})` : ''}</td><td class="num">${tk(i.price)}</td></tr>`).join('')}
-    </tbody><tfoot>
-      ${s.discount ? `<tr><td colspan="3">ডিসকাউন্ট</td><td class="num">−${tk(s.discount)}</td></tr>` : ''}
-      <tr><td colspan="3">মোট</td><td class="num">${tk(s.total)}</td></tr>
-      <tr><td colspan="3" style="font-weight:500">পরিশোধিত</td><td class="num" style="font-weight:500">${tk(s.paid)}</td></tr>
-      ${s.refunded ? `<tr><td colspan="3" style="font-weight:500">ফেরত</td><td class="num" style="font-weight:500">−${tk(s.refunded)}</td></tr>` : ''}
-      <tr><td colspan="3" style="color:#FF5C00">বাকি</td><td class="num" style="color:#FF5C00">${tk(s.due)}</td></tr>
-    </tfoot></table>
-    ${s.payments.length ? `<div class="small" style="margin-top:18px;color:#64748B">পেমেন্ট: ${s.payments.map((p) => `${dateFmt(p.date)} — ${tk(p.amount)} (${esc(p.method)}${p.trxId ? ', ' + esc(p.trxId) : ''})`).join(' · ')}</div>` : ''}
-    <div style="margin-top:40px;padding-top:14px;border-top:1px solid #E5E7EB" class="row between small"><span style="color:#64748B">MOAS BD-এর সাথে কাজ করার জন্য ধন্যবাদ।</span><span style="color:#64748B">${esc(c.site || '')}</span></div>
-  </div>`;
+  <div class="inv-bar no-print">
+    <a class="btn" href="#/sales">← ফিরে যান</a><span class="grow"></span>
+    <button class="btn" data-copy>${icon('link')} লিংক কপি</button>
+    <a class="btn" href="${esc(inv.url)}" target="_blank" rel="noopener">↗ ক্লায়েন্ট যেভাবে দেখবে</a>
+    <a class="btn" style="color:#16A34A" href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 WhatsApp-এ পাঠান</a>
+    <button class="btn primary" data-print>${icon('print')} প্রিন্ট / PDF</button>
+  </div>
+  ${renderInvoice(inv)}`;
   el.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
+  el.querySelector('[data-copy]').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(inv.url); toast('লিংক কপি হয়েছে — ক্লায়েন্টকে পাঠিয়ে দিন', 'ok'); } catch { prompt('লিংকটা কপি করুন:', inv.url); }
+  });
 }
