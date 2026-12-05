@@ -149,10 +149,10 @@ async function smsSettings(box) {
   const sample = (tpl) => tpl.replace(/\{name\}/g, 'Rahim').replace(/\{amount\}/g, '5,000').replace(/\{method\}/g, 'City Bank').replace(/\{trx\}/g, ' (TrxID: CB12345678)').replace(/\{trxid\}/g, 'CB12345678').replace(/\{invoice\}/g, 'MB-261206-A1B2').replace(/\{due\}/g, '0').replace(/\{total\}/g, '5,000').replace(/\{date\}/g, S.today).replace(/\{company\}/g, 'MOAS BD').replace(/\s+/g, ' ').trim();
   box.innerHTML = `<div class="row between"><h2>${icon('send', 'ico')} SMS — পেমেন্ট কনফার্মেশন</h2>
       <label class="switch"><input type="checkbox" id="smsOn" ${c.enabled ? 'checked' : ''}><span></span><b>${c.enabled ? 'চালু' : 'বন্ধ'}</b></label></div>
-    <p class="small muted">পেমেন্ট কনফার্ম হলে ক্লায়েন্টের ফোনে আপনার মাস্কিং SMS চলে যাবে — টাকা, মাধ্যম, TrxID আর ইনভয়েস নম্বর সহ। প্রতিটা পেমেন্টে একবারই যাবে।</p>
+    <p class="small muted">পেমেন্ট কনফার্মেশন, ইনভয়েস আর ঈদ/অফারের SMS — সব আপনার মাস্কিং SMS দিয়ে যাবে। সব ইতিহাস আর ক্যাম্পেইন <a href="#/sms">SMS রুমে</a>।</p>
     <form id="smsF" class="form-grid" style="margin-top:8px">
       <label class="field">SMS কোম্পানি<select name="provider">${Object.entries(c.presets).map(([k, v]) => `<option value="${k}" ${c.provider === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-      <label class="field">কখন যাবে<select name="trigger"><option value="verified" ${c.trigger === 'verified' ? 'selected' : ''}>পেমেন্ট ভেরিফাই হলে (সাজেস্টেড)</option><option value="added" ${c.trigger === 'added' ? 'selected' : ''}>পেমেন্ট এন্ট্রি দেওয়ার সাথে সাথে</option></select></label>
+      <label class="field">পেমেন্ট SMS কখন যাবে<select name="trigger"><option value="manual" ${c.trigger === 'manual' ? 'selected' : ''}>আমি টিক দিলে তবেই (সাজেস্টেড)</option><option value="verified" ${c.trigger === 'verified' ? 'selected' : ''}>প্রতিটা পেমেন্ট ভেরিফাই হলে নিজে থেকে</option><option value="added" ${c.trigger === 'added' ? 'selected' : ''}>প্রতিটা পেমেন্ট এন্ট্রি দিলেই নিজে থেকে</option></select></label>
       <label class="field">API Key<input name="apiKey" value="${esc(c.apiKey)}" placeholder="${c.hasKey ? '' : 'SMS প্যানেল থেকে API key'}" autocomplete="off"></label>
       <label class="field">Sender ID (মাস্কিং নাম)<input name="senderId" value="${esc(c.senderId)}" placeholder="যেমন MOAS BD"></label>
       <div class="full sms-custom ${c.provider === 'custom' ? '' : 'hide'}">
@@ -165,6 +165,7 @@ async function smsSettings(box) {
       <label class="field full">মেসেজ <span class="hint" id="smsCount"></span><textarea name="template" rows="3">${esc(c.template)}</textarea>
         <span class="ph-chips">${PLACEHOLDERS.map(([k, l]) => `<button type="button" class="chip" data-ph="${k}" title="${esc(l)}">${k}</button>`).join('')}<button type="button" class="chip" data-reset>ডিফল্ট মেসেজ</button></span></label>
       <div class="full sms-preview"><small>ক্লায়েন্ট যা পাবে (উদাহরণ)</small><div id="smsPrev"></div></div>
+      <label class="field full">ইনভয়েস SMS <span class="hint">সেল থেকে "SMS-এ ইনভয়েস" চাপলে যায় · {name} {invoice} {total} {paid} {due} {link}</span><textarea name="invoiceTemplate" rows="2">${esc(c.invoiceTemplate)}</textarea></label>
     </form>
     <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn primary" data-sms-save>${icon('check')} সেভ</button>
       <span class="grow"></span><input id="smsTestNo" placeholder="টেস্টের জন্য আপনার নাম্বার" style="max-width:220px" inputmode="tel"><button class="btn" data-sms-test>টেস্ট SMS পাঠান</button></div>

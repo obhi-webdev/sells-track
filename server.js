@@ -143,6 +143,7 @@ async function start() {
   const kind = await db.init({ mongoUri: process.env.MONGODB_URI, mongoDb: process.env.MONGODB_DB, dataDir: DATA_DIR });
   await seedIfEmpty(DATA_DIR);
   await migrate();
+  require('./lib/sms').resume();
   server.listen(PORT, () => console.log(`MOAS Sales Track চালু: http://localhost:${PORT}  (database: ${kind})`));
 }
 

@@ -129,14 +129,23 @@ export async function sendInvoiceWA(saleId) {
     if (w) w.location.href = url; else window.location.href = url;
   } catch (e) { if (w) w.close(); errToast(e); }
 }
-function savedModal(out) {
+async function sendInvoiceSms(saleId, btn) {
+  await withBusy(btn, async () => {
+    try { await post(`/api/sales/${saleId}/sms`, {}); toast('SMS পাঠানো হয়েছে ✓', 'ok'); if (btn) { btn.disabled = true; btn.innerHTML = `${icon('check')} SMS গেছে`; } } catch (e) { errToast(e); }
+  });
+}
+function savedModal(out, { paySms = false } = {}) {
   modal({
     title: '🎉 সেল সেভ হয়েছে',
     body: `<div class="saved-box"><div class="saved-ic">${icon('check')}</div>
       <b>${esc((out.client && out.client.name) || '')}</b><span>মোট ${tk(out.total)} · ${out.due > 0 ? `বাকি ${tk(out.due)}` : 'সম্পূর্ণ পরিশোধিত'}</span>
-      <p>ক্লায়েন্টকে এখনই ইনভয়েস পাঠিয়ে দিন — এক ক্লিকে WhatsApp খুলবে, মেসেজ আর লিংক রেডি থাকবে।</p></div>`,
-    foot: `<button class="btn" data-close>পরে</button><a class="btn" href="#/invoice/${out._id}" data-close>${icon('eye')} ইনভয়েস দেখুন</a><button class="btn wa-primary" data-wa>${icon('whatsapp')} WhatsApp-এ পাঠান</button>`,
-    onMount: (m, close) => { m.querySelector('[data-wa]').onclick = () => { sendInvoiceWA(out._id); close(); }; },
+      <p>ক্লায়েন্টকে এখনই ইনভয়েস পাঠিয়ে দিন — এক ক্লিকে WhatsApp খুলবে, মেসেজ আর লিংক রেডি থাকবে।</p>
+      ${paySms ? `<div class="saved-note">${icon('send')} পেমেন্ট কনফার্মেশন SMS পাঠানো হচ্ছে</div>` : ''}</div>`,
+    foot: `<button class="btn" data-close>পরে</button><a class="btn" href="#/invoice/${out._id}" data-close>${icon('eye')} ইনভয়েস</a>${S.settings.smsReady ? `<button class="btn" data-sms>${icon('send')} SMS-এ ইনভয়েস</button>` : ''}<button class="btn wa-primary" data-wa>${icon('whatsapp')} WhatsApp-এ পাঠান</button>`,
+    onMount: (m, close) => {
+      m.querySelector('[data-wa]').onclick = () => { sendInvoiceWA(out._id); close(); };
+      const sb = m.querySelector('[data-sms]'); if (sb) sb.onclick = () => sendInvoiceSms(out._id, sb);
+    },
   });
 }
 
@@ -189,6 +198,7 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         <div class="field" style="margin-top:10px">কোন মাধ্যমে<input type="hidden" name="p_method">
           <div class="mchips">${pm.map((x) => `<button type="button" data-method="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
         <label class="field" style="margin-top:10px">স্ক্রিনশট <span class="hint">ঐচ্ছিক</span><input name="p_proof" type="file" accept="image/*"></label>
+        <label class="sms-opt ${S.settings.smsReady ? '' : 'hide'}"><input type="checkbox" name="p_sms"><span>${icon('send')}</span><div><b>ক্লায়েন্টকে কনফার্মেশন SMS পাঠান</b><small>টিক দিলে পেমেন্ট সেভ হওয়ার সাথে সাথে SMS যাবে</small></div></label>
       </div>`)}
     ${sec(editing ? '৩' : '৪', 'অন্যান্য', '', `
       <div class="form-grid">
@@ -461,13 +471,13 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
               if (!editing && d.p_on && Number(d.p_amount) > 0) {
                 if (!d.p_method) throw new Error('পেমেন্টের মাধ্যম বাছাই করুন');
                 const file = f.querySelector('[name=p_proof]').files[0];
-                payload.payment = { amount: d.p_amount, method: d.p_method, trxId: d.p_trxId, date: d.date, proof: file ? await uploadImage(file) : '' };
+                payload.payment = { amount: d.p_amount, method: d.p_method, trxId: d.p_trxId, date: d.date, proof: file ? await uploadImage(file) : '', sendSms: !!d.p_sms };
               }
               const out = editing ? await put('/api/sales/' + sale._id, payload) : await post('/api/sales', payload);
               if (editing) toast('সেল আপডেট হয়েছে', 'ok');
               close();
               if (onSaved) onSaved(out);
-              if (!editing) savedModal(out);
+              if (!editing) savedModal(out, { paySms: !!(payload.payment && payload.payment.sendSms) });
             } catch (err) { errToast(err); }
           });
         }
@@ -511,13 +521,14 @@ export async function openSaleDrawer(id) {
           <label class="field">TrxID<input name="trxId"></label>
           <label class="field">তারিখ<input name="date" type="date" value="${S.today}"></label>
           <label class="field full">স্ক্রিনশট (ঐচ্ছিক)<input name="proof" type="file" accept="image/*"></label>
-        </div><button class="btn primary sm" style="margin-top:10px" data-act="addPay">${icon('plus')} পেমেন্ট যোগ করুন</button></form>` : ''}
+        </div><label class="sms-opt ${S.settings.smsReady ? '' : 'hide'}"><input type="checkbox" name="sendSms"><span>${icon('send')}</span><div><b>ক্লায়েন্টকে কনফার্মেশন SMS পাঠান</b><small>টিক দিলে পেমেন্ট সেভ হওয়ার সাথে সাথে SMS যাবে</small></div></label><button class="btn primary sm" style="margin-top:10px" data-act="addPay">${icon('plus')} পেমেন্ট যোগ করুন</button></form>` : ''}
       </div>
       ${s.refunds.length ? `<div><h3>রিফান্ড</h3>${s.refunds.map((r) => `<div class="list-item"><div class="grow"><b>${tk(r.amount)}</b> <span class="small muted">${esc(r.reason || '')}</span></div><span class="chip ${r.status === 'pending' ? 'warn' : r.status === 'rejected' ? '' : 'bad'}">${r.status}</span></div>`).join('')}</div>` : ''}
     </div>`;
   const foot = `
     <a class="btn" href="#/invoice/${s._id}" target="_blank">${icon('print')} ইনভয়েস</a>
     <button class="btn wa-primary" data-act="wa">${icon('whatsapp')} WhatsApp-এ ইনভয়েস</button>
+    ${S.settings.smsReady ? `<button class="btn" data-act="invsms" title="${s.invoiceSmsAt ? 'আগে পাঠানো হয়েছে' : 'ক্লায়েন্টকে ইনভয়েস SMS'}">${icon('send')} SMS${s.invoiceSmsAt ? ' ✓' : ''}</button>` : ''}
     ${S.user.role !== 'accounts' && s.paid - s.refunded > 0 ? `<button class="btn" data-act="refund">${icon('undo')} রিফান্ড</button>` : ''}
     ${canEdit ? `<button class="btn" data-act="edit">${icon('edit')} এডিট</button><button class="btn danger" data-act="delete">${icon('trash')}</button>` : ''}`;
   modal({
@@ -527,6 +538,7 @@ export async function openSaleDrawer(id) {
         const a = e.target.closest('[data-act]'); if (!a) return;
         e.preventDefault();
         if (a.dataset.act === 'wa') return sendInvoiceWA(s._id);
+        if (a.dataset.act === 'invsms') return sendInvoiceSms(s._id, a);
         try {
           const act = a.dataset.act;
           if (act === 'verify') { await put(`/api/payments/${a.dataset.id}/verify`, {}); toast('ভেরিফাইড ✓', 'ok'); close(); openSaleDrawer(id); refresh(); }
@@ -536,8 +548,8 @@ export async function openSaleDrawer(id) {
             await withBusy(a, async () => {
               const f = m.querySelector('#payForm'); const d = formData(f);
               const file = f.querySelector('[name=proof]').files[0];
-              await post(`/api/sales/${id}/payments`, { amount: d.amount, method: d.method, trxId: d.trxId, date: d.date, proof: file ? await uploadImage(file) : '' });
-              toast('পেমেন্ট যোগ হয়েছে', 'ok'); close(); openSaleDrawer(id); refresh();
+              await post(`/api/sales/${id}/payments`, { amount: d.amount, method: d.method, trxId: d.trxId, date: d.date, proof: file ? await uploadImage(file) : '', sendSms: !!d.sendSms });
+              toast(d.sendSms ? 'পেমেন্ট যোগ হয়েছে · SMS যাচ্ছে' : 'পেমেন্ট যোগ হয়েছে', 'ok'); close(); openSaleDrawer(id); refresh();
             });
           }
           if (act === 'edit') { close(); openSaleForm({ sale: s, onSaved: () => { refresh(); openSaleDrawer(id); } }); }

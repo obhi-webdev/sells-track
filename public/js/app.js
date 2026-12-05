@@ -4,6 +4,7 @@ import { salesPage, openSaleForm, invoicePage } from './pages/sales.js';
 import { clientsPage } from './pages/clients.js';
 import { leadsPage } from './pages/leads.js';
 import { ceoAiPage } from './pages/ceoai.js';
+import { smsPage } from './pages/sms.js';
 import { paymentsPage, refundsPage, targetsPage, budgetPage, approvalsPage } from './pages/money.js';
 import { reportsPage, printPage } from './pages/reports.js';
 import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
@@ -19,6 +20,7 @@ const ROUTES = {
   clients: { page: clientsPage, title: 'ক্লায়েন্ট' },
   leads: { page: leadsPage, title: 'লিড রুম' },
   ai: { page: ceoAiPage, title: 'CEO AI', ceo: true },
+  sms: { page: smsPage, title: 'SMS রুম', ceo: true },
   payments: { page: paymentsPage, title: 'পেমেন্ট', staff: true },
   refunds: { page: refundsPage, title: 'রিফান্ড রুম' },
   targets: { page: targetsPage, title: 'টার্গেট ও বোনাস' },
@@ -41,7 +43,7 @@ function navFor() {
   const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
   if (r === 'ceo') return [
     ['', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
+    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
     ['ম্যানেজমেন্ট', [L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
