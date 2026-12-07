@@ -66,23 +66,27 @@ const moneyHandler = { money: () => { S.showMoney = !S.showMoney; window.dispatc
 
 // ---------- Company target (everyone sees; CEO sets) ----------
 const lakh = (v) => { v = Number(v) || 0; if (v >= 1e7) return `৳${+(v / 1e7).toFixed(2)} কোটি`; if (v >= 1e5) return `৳${+(v / 1e5).toFixed(1)} লাখ`; return tk(v); };
-// Compact company-target strip: sits on the right of the period tabs (fills that empty space).
+// Company target — a big ring inside the income box (right side), for everyone to see.
 function companyBar(c) {
-  if (!c || !(c.target > 0)) return isCeo() ? `<button type="button" class="ctmini empty" data-act="companyTarget">${icon('target')} কোম্পানির টার্গেট দিন</button>` : '';
+  if (!c || !(c.target > 0)) return isCeo() ? `<button type="button" class="ctbig empty" data-act="companyTarget">${icon('target')}<span>কোম্পানির টার্গেট দিন</span></button>` : '';
   const p = Math.max(0, c.pct || 0);
   const live = c.elapsed < c.days;
   const expect = live ? Math.round((c.elapsed / c.days) * 100) : 100;
   const gap = Math.round(p - expect);
   const daysLeft = Math.max(0, c.days - c.elapsed);
   const perDay = daysLeft > 0 ? c.left / daysLeft : 0;
-  const R = 15; const C = 2 * Math.PI * R;
-  const st = p >= 100 ? ['done', 'পূরণ ✓'] : !live ? ['behind', 'মাস শেষ'] : gap >= 0 ? ['ahead', `▲ ${gap}% এগিয়ে`] : ['behind', `▼ ${-gap}% পিছিয়ে`];
-  const tip = `কোম্পানির টার্গেট ${tk(c.target)} · অর্জন ${tk(c.achieved)} (${pct(p)}) · বাকি ${tk(c.left)}${live ? ` · আজ পর্যন্ত হওয়ার কথা ${expect}%` : ''} · ভেরিফাইড টাকা ধরে`;
-  return `<div class="ctmini" data-ct style="--p:${Math.min(100, p)};--e:${Math.min(100, expect)}" title="${esc(tip)}" ${isCeo() ? 'data-act="companyTarget"' : ''}>
-    <span class="ctm-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="${R}" class="ct-track"/><circle cx="18" cy="18" r="${R}" class="ct-fill" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.min(100, p) / 100)).toFixed(1)}"/></svg><b class="num" data-count="${p}">0%</b></span>
-    <span class="ctm-txt"><small>কোম্পানির টার্গেট</small><b class="num">${lakh(c.achieved)} <span>/ ${lakh(c.target)}</span></b></span>
-    <span class="ctm-bar"><i></i>${live ? '<em></em>' : ''}</span>
-    <span class="ctm-side"><span class="ct-chip ${st[0]}">${st[1]}</span>${live && c.left > 0 ? `<small>দিনে ${lakh(perDay)} দরকার</small>` : `<small>বাকি ${lakh(c.left)}</small>`}</span>
+  const R = 46; const C = 2 * Math.PI * R;
+  const ang = (Math.min(100, expect) / 100) * 2 * Math.PI; // pace tick on the ring
+  const tx = 55 + R * Math.cos(ang); const ty = 55 + R * Math.sin(ang);
+  const st = p >= 100 ? ['done', 'টার্গেট পূরণ ✓'] : !live ? ['behind', 'মাস শেষ'] : gap >= 0 ? ['ahead', `▲ গতির চেয়ে ${gap}% এগিয়ে`] : ['behind', `▼ গতির চেয়ে ${-gap}% পিছিয়ে`];
+  const tip = `টার্গেট ${tk(c.target)} · অর্জন ${tk(c.achieved)} · বাকি ${tk(c.left)}${live ? ` · আজ পর্যন্ত হওয়ার কথা ${expect}%` : ''} · ভেরিফাইড টাকা ধরে`;
+  return `<div class="ctbig" data-ct title="${esc(tip)}" ${isCeo() ? 'data-act="companyTarget"' : ''}>
+    <div class="ctb-ring"><svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="${R}" class="ct-track"/><circle cx="55" cy="55" r="${R}" class="ct-fill" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.min(100, p) / 100)).toFixed(1)}"/>${live ? `<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="3.5" class="ct-pace"/>` : ''}</svg>
+      <div class="ctb-in"><b class="num" data-count="${p}">0%</b><small>পূরণ</small></div></div>
+    <div class="ctb-txt"><span class="ctb-label">${icon('target', 'ico')} কোম্পানির টার্গেট</span>
+      <b class="num">${lakh(c.achieved)}</b><span class="ctb-of">/ ${lakh(c.target)}</span>
+      <span class="ctb-chip ${st[0]}">${st[1]}</span>
+      <small>${live && c.left > 0 ? `বাকি ${lakh(c.left)} · দিনে ${lakh(perDay)} দরকার` : `বাকি ${lakh(c.left)}`}</small></div>
   </div>`;
 }
 // Ring + bar fill and the % counting up, once the dashboard is on screen.
@@ -113,18 +117,9 @@ const RANGES = [['today', 'আজ'], ['yesterday', 'গতকাল'], ['5d', '�
 const RANGE_TITLE = { today: 'আজকের ইনকাম', yesterday: 'গতকালের ইনকাম', '5d': 'শেষ ৫ দিনের ইনকাম', '7d': 'শেষ ৭ দিনের ইনকাম', '30d': 'শেষ ৩০ দিনের ইনকাম', month: 'এই মাসের ইনকাম', custom: 'বাছাই করা সময়ের ইনকাম' };
 const periodShell = (company) => `<section class="period" id="period">
   <div class="period-head"><div class="period-tabs" role="tablist">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
-  <div class="period-custom hide"><input type="date" id="pFrom"><span>→</span><input type="date" id="pTo"><button type="button" class="btn sm" id="pGo">দেখুন</button></div>${companyBar(company)}</div>
+  <div class="period-custom hide"><input type="date" id="pFrom"><span>→</span><input type="date" id="pTo"><button type="button" class="btn sm" id="pGo">দেখুন</button></div></div>
   <div id="periodBody" class="period-body"><div class="period-skel"></div></div></section>`;
-// Today / yesterday: no day-by-day chart, so show the money that came in instead.
-function todayPanel(p) {
-  const list = p.payments || [];
-  const head = `<div class="pt-head"><span>${p.days > 1 ? 'পেমেন্ট এসেছে' : (p.from === S.today ? 'আজ যে পেমেন্ট এসেছে' : 'যে পেমেন্ট এসেছিল')}</span>${p.pending ? `<em>ভেরিফাই বাকি ${tk(p.pending)}</em>` : ''}</div>`;
-  if (!list.length) return `<div class="period-today">${head}<div class="pt-empty">এখনো কোনো পেমেন্ট আসেনি</div></div>`;
-  return `<div class="period-today">${head}
-    ${list.map((x) => `<div class="pt-row" data-act="openSale" data-id="${x.saleId}"><span class="pt-ok ${x.verified ? 'v' : ''}" title="${x.verified ? 'ভেরিফাইড' : 'ভেরিফাই বাকি'}">${x.verified ? '✓' : '•'}</span><span class="pt-name">${esc(x.client || '—')}<small>${esc(x.method || '')}</small></span><b class="num">${tk(x.amount)}</b></div>`).join('')}
-    ${p.byMethod && p.byMethod.length > 1 ? `<div class="pt-methods">${p.byMethod.slice(0, 4).map((m) => `<span>${esc(m.method)} <b class="num">${tk(m.amount)}</b></span>`).join('')}</div>` : ''}</div>`;
-}
-async function loadPeriod(root, teamId) {
+async function loadPeriod(root, teamId, company) {
   const box = root.querySelector('#period'); if (!box) return;
   let range = localStorage.getItem('mst.range') || 'today';
   const body = box.querySelector('#periodBody');
@@ -140,16 +135,19 @@ async function loadPeriod(root, teamId) {
       const spark = p.days > 1 ? barChart({ height: 120, items: p.daily.map((x) => ({ label: x.date.slice(8), value: x.sales, color: 'rgba(255,255,255,.85)' })) }) : '';
       body.innerHTML = `
         <div class="period-main"><div class="period-label">${RANGE_TITLE[range]} <span>${span}</span></div>
-          <div><div class="period-value num">${tk(p.sales)}</div>
+          <div class="period-value num">${tk(p.sales)}</div>
           <div class="period-sub">${p.count}টা সেল · ${p.newClients} জন নতুন ক্লায়েন্ট${p.usd ? ` · ${usd(p.usd)} ডলার` : ''}</div></div>
-          ${p.byTeam && p.byTeam.length ? `<div class="period-teams">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name.replace(/^Team\s+/i, ''))} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}</div>
         <div class="period-stats">
-          <div><span>টাকা পাওয়া গেছে</span><b class="num">${tk(p.collected)}</b>${p.sales > 0 ? `<i class="ps-bar"><i style="width:${Math.min(100, (p.collected / p.sales) * 100)}%"></i></i>` : ''}</div>
-          <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b>${p.collected > 0 ? `<i class="ps-bar"><i style="width:${Math.min(100, (p.verified / p.collected) * 100)}%"></i></i>` : ''}</div>
+          <div><span>টাকা পাওয়া গেছে</span><b class="num">${tk(p.collected)}</b></div>
+          <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div>
           <div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>
-          ${p.profit != null ? `<div class="secret-tile"><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}
+          ${p.profit != null ? `<div><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}
         </div>
-        ${spark ? `<div class="period-spark">${spark}</div>` : todayPanel(p)}`;
+        <div class="period-ct">${companyBar(company)}</div>
+        ${spark ? `<div class="period-spark">${spark}</div>` : ''}
+        ${p.byTeam && p.byTeam.length ? `<div class="period-teams">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name)} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}`;
+      body.classList.toggle('no-spark', !spark); body.classList.toggle('has-ct', !!body.querySelector('.ctbig'));
+      animateCompany(body);
       const { wireCharts } = await import('../charts.js'); wireCharts(body);
     } catch (e) { body.innerHTML = `<div class="period-main">${esc(e.message)}</div>`; }
     body.classList.remove('loading');
@@ -340,7 +338,7 @@ async function teamDashboard(el, d) {
     companyTarget: () => companyTargetModal(d.company),
     newSaleInline: async () => { const { openSaleForm } = await import('./sales.js'); openSaleForm({ onSaved: () => window.dispatchEvent(new Event('mst:refresh')) }); },
     ...secHandlers,
-  }, (root) => { loadPeriod(root, d.teamId); animateCompany(root); wireMasonry(root); });
+  }, (root) => { loadPeriod(root, d.teamId, d.company); wireMasonry(root); });
 }
 
 async function agencyDashboard(el, d) {
@@ -406,5 +404,5 @@ async function agencyDashboard(el, d) {
     companyTarget: () => companyTargetModal(d.company),
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
     profitSetup: () => openProfitSetup(),
-  }, (root) => { loadPeriod(root, ''); animateCompany(root); wireMasonry(root); });
+  }, (root) => { loadPeriod(root, '', d.company); wireMasonry(root); });
 }
