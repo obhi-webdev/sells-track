@@ -35,10 +35,11 @@ const customizeHandlers = {
     el.lastChild.textContent = on ? ' সাজানো শেষ' : ' সাজান';
     g.querySelectorAll('[data-w]').forEach((w) => { w.draggable = on; });
     if (on) dragSort(g); else savePrefsFromDom(g);
+    requestAnimationFrame(() => masonry(g));
   },
   wUp: (el) => { const w = el.closest('[data-w]'); if (w.previousElementSibling) w.parentNode.insertBefore(w, w.previousElementSibling); },
   wDown: (el) => { const w = el.closest('[data-w]'); if (w.nextElementSibling) w.parentNode.insertBefore(w.nextElementSibling, w); },
-  wToggle: (el) => el.closest('[data-w]').classList.toggle('off'),
+  wToggle: (el) => { el.closest('[data-w]').classList.toggle('off'); masonry(el.closest('#wgrid')); },
   wReset: async (el) => { S.user.prefs = { ...(S.user.prefs || {}), cards: [] }; await put('/api/me/prefs', S.user.prefs); window.dispatchEvent(new Event('mst:refresh')); },
 };
 
@@ -65,25 +66,24 @@ const moneyHandler = { money: () => { S.showMoney = !S.showMoney; window.dispatc
 
 // ---------- Company target (everyone sees; CEO sets) ----------
 const lakh = (v) => { v = Number(v) || 0; if (v >= 1e7) return `৳${+(v / 1e7).toFixed(2)} কোটি`; if (v >= 1e5) return `৳${+(v / 1e5).toFixed(1)} লাখ`; return tk(v); };
+// Compact company-target strip: sits on the right of the period tabs (fills that empty space).
 function companyBar(c) {
-  if (!c || !(c.target > 0)) return isCeo() ? `<div class="ctarget empty"><span>কোম্পানির মাসিক টার্গেট সেট করা হয়নি</span><button type="button" class="btn sm" data-act="companyTarget">${icon('target')} টার্গেট দিন</button></div>` : '';
+  if (!c || !(c.target > 0)) return isCeo() ? `<button type="button" class="ctmini empty" data-act="companyTarget">${icon('target')} কোম্পানির টার্গেট দিন</button>` : '';
   const p = Math.max(0, c.pct || 0);
   const live = c.elapsed < c.days;
   const expect = live ? Math.round((c.elapsed / c.days) * 100) : 100;
   const gap = Math.round(p - expect);
   const daysLeft = Math.max(0, c.days - c.elapsed);
   const perDay = daysLeft > 0 ? c.left / daysLeft : 0;
-  const R = 30; const C = 2 * Math.PI * R;
-  const status = p >= 100 ? ['done', 'টার্গেট পূরণ 🎉'] : !live ? ['behind', 'মাস শেষ'] : gap >= 0 ? ['ahead', `গতির চেয়ে ${gap}% এগিয়ে`] : ['behind', `গতির চেয়ে ${-gap}% পিছিয়ে`];
-  return `<div class="ctarget" data-ct style="--p:${Math.min(100, p)};--e:${Math.min(100, expect)}">
-    <div class="ct-ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="${R}" class="ct-track"/><circle cx="36" cy="36" r="${R}" class="ct-fill" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.min(100, p) / 100)).toFixed(1)}"/></svg><b class="num" data-count="${p}">0%</b></div>
-    <div class="ct-body">
-      <div class="ct-top"><span class="ct-label">কোম্পানির টার্গেট · ${monthName(S.month)}</span><span class="ct-chip ${status[0]}">${status[1]}</span>
-        ${isCeo() ? `<button type="button" class="ct-edit" data-act="companyTarget" title="টার্গেট বদলান">${icon('edit')}</button>` : ''}</div>
-      <div class="ct-nums"><b class="num">${lakh(c.achieved)}</b><span>/ ${lakh(c.target)}</span></div>
-      <div class="ct-bar"><i></i>${live ? `<span class="ct-mark" title="আজ পর্যন্ত যতটা হওয়া উচিত (${expect}%)"></span>` : ''}</div>
-      <div class="ct-foot"><span>বাকি <b class="num">${lakh(c.left)}</b></span>${live && c.left > 0 ? `<span>${daysLeft} দিনে · দিনে দরকার <b class="num">${lakh(perDay)}</b></span>` : ''}</div>
-    </div></div>`;
+  const R = 15; const C = 2 * Math.PI * R;
+  const st = p >= 100 ? ['done', 'পূরণ ✓'] : !live ? ['behind', 'মাস শেষ'] : gap >= 0 ? ['ahead', `▲ ${gap}% এগিয়ে`] : ['behind', `▼ ${-gap}% পিছিয়ে`];
+  const tip = `কোম্পানির টার্গেট ${tk(c.target)} · অর্জন ${tk(c.achieved)} (${pct(p)}) · বাকি ${tk(c.left)}${live ? ` · আজ পর্যন্ত হওয়ার কথা ${expect}%` : ''} · ভেরিফাইড টাকা ধরে`;
+  return `<div class="ctmini" data-ct style="--p:${Math.min(100, p)};--e:${Math.min(100, expect)}" title="${esc(tip)}" ${isCeo() ? 'data-act="companyTarget"' : ''}>
+    <span class="ctm-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="${R}" class="ct-track"/><circle cx="18" cy="18" r="${R}" class="ct-fill" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.min(100, p) / 100)).toFixed(1)}"/></svg><b class="num" data-count="${p}">0%</b></span>
+    <span class="ctm-txt"><small>কোম্পানির টার্গেট</small><b class="num">${lakh(c.achieved)} <span>/ ${lakh(c.target)}</span></b></span>
+    <span class="ctm-bar"><i></i>${live ? '<em></em>' : ''}</span>
+    <span class="ctm-side"><span class="ct-chip ${st[0]}">${st[1]}</span>${live && c.left > 0 ? `<small>দিনে ${lakh(perDay)} দরকার</small>` : `<small>বাকি ${lakh(c.left)}</small>`}</span>
+  </div>`;
 }
 // Ring + bar fill and the % counting up, once the dashboard is on screen.
 function animateCompany(root) {
@@ -111,9 +111,9 @@ function companyTargetModal(c) {
 // ---------- Income for a period (today / yesterday / last N days / custom) ----------
 const RANGES = [['today', 'আজ'], ['yesterday', 'গতকাল'], ['5d', 'শেষ ৫ দিন'], ['7d', 'শেষ ৭ দিন'], ['30d', 'শেষ ৩০ দিন'], ['month', 'এই মাস'], ['custom', 'নিজে বাছাই']];
 const RANGE_TITLE = { today: 'আজকের ইনকাম', yesterday: 'গতকালের ইনকাম', '5d': 'শেষ ৫ দিনের ইনকাম', '7d': 'শেষ ৭ দিনের ইনকাম', '30d': 'শেষ ৩০ দিনের ইনকাম', month: 'এই মাসের ইনকাম', custom: 'বাছাই করা সময়ের ইনকাম' };
-const periodShell = (company) => `<section class="period" id="period">${companyBar(company)}
+const periodShell = (company) => `<section class="period" id="period">
   <div class="period-head"><div class="period-tabs" role="tablist">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
-  <div class="period-custom hide"><input type="date" id="pFrom"><span>→</span><input type="date" id="pTo"><button type="button" class="btn sm" id="pGo">দেখুন</button></div></div>
+  <div class="period-custom hide"><input type="date" id="pFrom"><span>→</span><input type="date" id="pTo"><button type="button" class="btn sm" id="pGo">দেখুন</button></div>${companyBar(company)}</div>
   <div id="periodBody" class="period-body"><div class="period-skel"></div></div></section>`;
 // Today / yesterday: no day-by-day chart, so show the money that came in instead.
 function todayPanel(p) {
@@ -140,16 +140,16 @@ async function loadPeriod(root, teamId) {
       const spark = p.days > 1 ? barChart({ height: 120, items: p.daily.map((x) => ({ label: x.date.slice(8), value: x.sales, color: 'rgba(255,255,255,.85)' })) }) : '';
       body.innerHTML = `
         <div class="period-main"><div class="period-label">${RANGE_TITLE[range]} <span>${span}</span></div>
-          <div class="period-value num">${tk(p.sales)}</div>
+          <div><div class="period-value num">${tk(p.sales)}</div>
           <div class="period-sub">${p.count}টা সেল · ${p.newClients} জন নতুন ক্লায়েন্ট${p.usd ? ` · ${usd(p.usd)} ডলার` : ''}</div></div>
+          ${p.byTeam && p.byTeam.length ? `<div class="period-teams">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name.replace(/^Team\s+/i, ''))} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}</div>
         <div class="period-stats">
-          <div><span>টাকা পাওয়া গেছে</span><b class="num">${tk(p.collected)}</b></div>
-          <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div>
+          <div><span>টাকা পাওয়া গেছে</span><b class="num">${tk(p.collected)}</b>${p.sales > 0 ? `<i class="ps-bar"><i style="width:${Math.min(100, (p.collected / p.sales) * 100)}%"></i></i>` : ''}</div>
+          <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b>${p.collected > 0 ? `<i class="ps-bar"><i style="width:${Math.min(100, (p.verified / p.collected) * 100)}%"></i></i>` : ''}</div>
           <div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>
           ${p.profit != null ? `<div class="secret-tile"><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}
         </div>
-        ${spark ? `<div class="period-spark">${spark}</div>` : todayPanel(p)}
-        ${p.byTeam && p.byTeam.length ? `<div class="period-teams">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name)} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}`;
+        ${spark ? `<div class="period-spark">${spark}</div>` : todayPanel(p)}`;
       const { wireCharts } = await import('../charts.js'); wireCharts(body);
     } catch (e) { body.innerHTML = `<div class="period-main">${esc(e.message)}</div>`; }
     body.classList.remove('loading');
@@ -160,8 +160,8 @@ async function loadPeriod(root, teamId) {
   draw();
 }
 
-// ---------- CEO profit steps (hidden behind the eye) ----------
-function profitWidget(s) {
+// ---------- CEO profit steps (hidden behind the eye) — the original tier card, movable up/down ----------
+function profitSection(s) {
   if (!isCeo() || s.grossProfit == null) return '';
   const tile = (cls, label, val, foot) => `<div class="tier ${cls}"><span>${esc(label)}</span><b class="num">${val}</b><small>${foot}</small></div>`;
   const steps = s.steps || [];
@@ -169,15 +169,59 @@ function profitWidget(s) {
     tile('', 'মোট সেলস', tk(s.net), `${s.salesCount}টা সেল`),
     tile('t-gross', 'Gross profit', secret(s.grossProfit), S.showMoney ? `মার্জিন ${pct(s.margin, 1)} · সেল − সরাসরি খরচ` : 'সেল − সরাসরি খরচ'),
     ...steps.map((x) => (x.kind === 'total'
-      ? tile('t-net', x.label, secret(x.amount), S.showMoney && s.net > 0 ? `সেলের ${pct((x.amount / s.net) * 100, 1)}` : 'এই ধাপ পর্যন্ত যা থাকে')
-      : tile('t-opex', x.label, S.showMoney ? '− ' + tk(x.amount) : secret(x.amount), `${x.mode === 'pct' ? `${x.value}% · ` : ''}${S.showMoney ? `বাকি থাকে ${tk(x.balance)}` : 'বাদ যায়'}`))),
+      ? tile('t-net', x.label, secret(x.amount), S.showMoney && s.net > 0 ? `নেট মার্জিন ${pct((x.amount / s.net) * 100, 1)}` : 'এই ধাপ পর্যন্ত যা থাকে')
+      : tile('t-opex', x.label, secret(x.amount), x.mode === 'pct' ? `${x.value}% · বাকি থেকে` : 'বাদ যায়'))),
   ];
-  if (!steps.length || steps[steps.length - 1].kind !== 'total') tiles.push(tile('t-final', 'শেষে থাকে', secret(s.finalProfit), 'সব ধাপের পরে'));
-  const body = `<div class="tier-row" style="--n:${Math.min(tiles.length, 7)}">${tiles.join('')}</div>
-    ${S.showMoney ? '' : '<div class="tier-hint">চোখের বাটনে চাপলে টাকার অংক দেখা যাবে · অফিসের স্ক্রিনে এমনিতে লুকানো থাকে</div>'}`;
-  return widgetShell('profit', `${icon('shield', 'ico')} প্রফিট হিসাব — শুধু CEO`, body, 'সেলস থেকে ধাপে ধাপে কত থাকে', 'span2 tiers',
-    `${eyeBtn()}<button class="btn sm" data-act="profitSetup">${icon('gear')} ধাপ সাজান</button>`);
+  if (!steps.length || steps[steps.length - 1].kind !== 'total') tiles.push(tile('t-founder', 'শেষে থাকে', secret(s.finalProfit), 'সব ধাপের পরে'));
+  else tiles[tiles.length - 1] = tiles[tiles.length - 1].replace('class="tier t-net"', 'class="tier t-founder"');
+  return `<section class="tiers card" data-sec="profit">
+    <div class="card-head"><div><h2>${icon('shield', 'ico')} প্রফিট হিসাব — শুধু CEO</h2><div class="sub">সেলস থেকে ধাপে ধাপে আপনার হাতে কত থাকে</div></div>
+      <div class="row nowrap widget-extra">${eyeBtn()}<button class="btn sm icon" data-act="secUp" title="উপরে নিন">${icon('arrowUp')}</button><button class="btn sm icon" data-act="secDown" title="নিচে নিন">${icon('arrowDown')}</button><button class="btn sm" data-act="profitSetup">${icon('gear')} সেটআপ</button></div></div>
+    <div class="tier-row" style="--n:${tiles.length}">${tiles.join('')}</div></section>`;
 }
+// Page sections in the saved order (only the profit card moves; others keep their order).
+function sections(list) {
+  const keep = list.filter((x) => x.html);
+  let at = Number(localStorage.getItem('mst.profitAt'));
+  const prof = keep.find((x) => x.id === 'profit');
+  if (!prof) return keep.map((x) => x.html).join('');
+  const rest = keep.filter((x) => x.id !== 'profit');
+  if (!Number.isFinite(at) || localStorage.getItem('mst.profitAt') == null) at = rest.findIndex((x) => x.id === 'kpi1') + 1;
+  at = Math.max(0, Math.min(rest.length, at));
+  rest.splice(at, 0, prof);
+  return rest.map((x) => `<div class="dsec" data-dsec="${x.id}">${x.html}</div>`).join('');
+}
+const secHandlers = {
+  secUp: (b) => moveSec(b, -1), secDown: (b) => moveSec(b, 1),
+};
+function moveSec(b, dir) {
+  const me = b.closest('.dsec'); const sib = dir < 0 ? me.previousElementSibling : me.nextElementSibling;
+  if (!sib || !sib.classList.contains('dsec')) return;
+  if (dir < 0) me.parentNode.insertBefore(me, sib); else me.parentNode.insertBefore(sib, me);
+  const all = [...me.parentNode.querySelectorAll(':scope > .dsec')];
+  localStorage.setItem('mst.profitAt', String(all.indexOf(me)));
+  me.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  requestAnimationFrame(() => masonry(me.parentNode.querySelector('#wgrid')));
+}
+
+// Fill the empty holes in the 2-column widget grid (cards of different heights pack like bricks).
+function masonry(g) {
+  if (!g) return;
+  const one = getComputedStyle(g).gridTemplateColumns.split(' ').length < 2;
+  g.classList.toggle('masonry', !one);
+  g.querySelectorAll(':scope > [data-w]').forEach((w) => {
+    w.style.gridRowEnd = '';
+    if (one || w.classList.contains('off')) return;
+    w.style.gridRowEnd = `span ${Math.ceil((w.getBoundingClientRect().height + 16) / 8)}`;
+  });
+}
+function wireMasonry(root) {
+  const g = root.querySelector('#wgrid'); if (!g) return;
+  const run = () => masonry(g);
+  requestAnimationFrame(run); setTimeout(run, 400);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (!g.isConnected) return ro.disconnect(); run(); }); g.querySelectorAll("[data-w]").forEach((w) => ro.observe(w)); }
+}
+
 async function openProfitSetup() {
   const cur = await get('/api/profit-setup' + qs({ month: S.month }));
   let steps = cur.steps.map((x) => ({ ...x }));
@@ -272,20 +316,22 @@ async function teamDashboard(el, d) {
     recent: widgetShell('recent', 'সাম্প্রতিক সেল', recent.length ? recent.slice(0, 6).map((x) => `<div class="list-item click" data-act="openSale" data-id="${x._id}" style="cursor:pointer"><div class="grow"><b>${esc(x.client.name)}</b> ${x.isNew ? '<span class="chip accent">নতুন</span>' : ''}<div class="small muted">${dateFmt(x.date)} · ${esc(x.items.map((i) => i.name).join(', '))}</div></div><div class="right"><b class="num">${tk(x.total)}</b><div>${x.due > 0 ? `<span class="chip warn">বাকি ${tk(x.due)}</span>` : bandChip(x.band)}</div></div></div>`).join('') + '<a class="btn sm" style="margin-top:10px" href="#/sales">সব সেল দেখুন</a>' : `<div class="empty"><div class="big">🧾</div>এই মাসে এখনো কোনো সেল নেই<br><button class="btn primary" style="margin-top:12px" data-act="newSaleInline">${icon('plus')} প্রথম সেল যোগ করুন</button></div>`, '', 'span2'),
   };
   if (!widgets.members) delete widgets.members;
-  if (isCeo()) widgets.profit = profitWidget(s); // CEO looking at one team
   const html = `
     <div class="page-head"><div><h1>${esc(team.name || '')}${isCeo() ? '' : ''}</h1><p>${monthName(S.month)} — এক নজরে আপনার টিম</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button></div></div>
     ${periodShell(d.company)}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)}</div>` : ''}
-    <div class="grid g4" style="margin-bottom:16px">
+    ${sections([
+      { id: 'kpi1', html: `<div class="grid g4">
       ${kpi('এই মাসের সেলস', tk(s.net), `${deltaHtml(s.change)} গত মাসের তুলনায়`, 'accent')}
       ${kpi('টার্গেট পূরণ', tt ? pct(tt.pct) : '—', tt ? barHtml(tt.pct) : 'টার্গেট সেট হয়নি')}
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} · মোট ${s.clients} জন ক্লায়েন্ট`)}
       ${kpi('বাকি টাকা (ডিউ)', tk(s.due), `সংগ্রহ ${tk(s.collected)} · ভেরিফাইড ${tk(s.verified)}`)}
-    </div>
-    ${isCeo() ? `<div class="grid g4" style="margin-bottom:16px">${kpi('ডলার সেল', usd(s.usd))}${kpi('রিফান্ড', tk(s.refunds.amount), `${s.refunds.count}টা · রেট ${pct(s.refundRate, 1)}`)}${kpi('Return on budget', s.returnOnBudget != null ? s.returnOnBudget + 'x' : '—', 'নতুন ক্লায়েন্টের সেলস ÷ বাজেট খরচ')}</div>` : ''}
-    <div class="grid g2" id="wgrid">${arrange(widgets)}</div>`;
+    </div>` },
+      { id: 'profit', html: profitSection(s) },
+      { id: 'kpi2', html: isCeo() ? `<div class="grid g4">${kpi('ডলার সেল', usd(s.usd))}${kpi('রিফান্ড', tk(s.refunds.amount), `${s.refunds.count}টা · রেট ${pct(s.refundRate, 1)}`)}${kpi('Return on budget', s.returnOnBudget != null ? s.returnOnBudget + 'x' : '—', 'নতুন ক্লায়েন্টের সেলস ÷ বাজেট খরচ')}</div>` : '' },
+      { id: 'grid', html: `<div class="grid g2" id="wgrid">${arrange(widgets)}</div>` },
+    ])}`;
   mount(el, html, {
     ...customizeHandlers,
     ...moneyHandler,
@@ -293,7 +339,8 @@ async function teamDashboard(el, d) {
     profitSetup: () => openProfitSetup(),
     companyTarget: () => companyTargetModal(d.company),
     newSaleInline: async () => { const { openSaleForm } = await import('./sales.js'); openSaleForm({ onSaved: () => window.dispatchEvent(new Event('mst:refresh')) }); },
-  }, (root) => { loadPeriod(root, d.teamId); animateCompany(root); });
+    ...secHandlers,
+  }, (root) => { loadPeriod(root, d.teamId); animateCompany(root); wireMasonry(root); });
 }
 
 async function agencyDashboard(el, d) {
@@ -328,32 +375,36 @@ async function agencyDashboard(el, d) {
     reports: widgetShell('reports', 'মাসিক রিপোর্ট', d.reportsPending && d.reportsPending.length ? `<div class="small muted">এখনো সাবমিট করেনি:</div><div class="row" style="margin-top:8px">${d.reportsPending.map((n) => `<span class="chip warn">${esc(n)}</span>`).join('')}</div><a class="btn sm" style="margin-top:12px" href="#/reports">রিপোর্টিং রুম</a>` : '<div class="empty small">সব টিম রিপোর্ট সাবমিট করেছে ✓</div>'),
   };
   if (!ceo) delete widgets.vendors;
-  if (ceo) widgets.profit = profitWidget(s); // last by default — drag it anywhere with "সাজান"
+  if (!Object.keys(d.vendors || {}).length) delete widgets.vendors; // no empty card
   const html = `
     <div class="page-head"><div><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><p>${monthName(S.month)} — সব টিম মিলিয়ে</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button>${ceo ? `<a class="btn sm primary" href="#/print">${icon('print')} মাসিক PDF</a>` : ''}</div></div>
     ${periodShell(d.company)}
     ${checklist.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent)"><h3>শুরু করার আগে ${checklist.length}টা কাজ বাকি</h3><div class="stack" style="margin-top:10px">${checklist.map(([t, l]) => `<a href="${l}" class="row">${icon('checkCircle')} ${esc(t)}</a>`).join('')}</div></div>` : ''}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)} — টার্গেটের ${pct(d.teamOfMonth.pct)}</div>` : ''}
-    <div class="grid g4" style="margin-bottom:16px">
+    ${sections([
+      { id: 'kpi1', html: `<div class="grid g4">
       ${kpi('মোট সেলস', tk(s.net), `${deltaHtml(s.change)} গত মাসের তুলনায়`, 'accent')}
       ${kpi('সংগ্রহ (ভেরিফাইড)', tk(s.verified), `মোট পাওয়া ${tk(s.collected)}`)}
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} এসেছে নতুনদের থেকে`)}
       ${kpi('বাকি টাকা', tk(s.due), `রিফান্ড ${tk(s.refunds.amount)} (${s.refunds.count}টা)`)}
-    </div>
-    <div class="grid g4" style="margin-bottom:16px">
+    </div>` },
+      { id: 'profit', html: profitSection(s) },
+      { id: 'kpi2', html: `<div class="grid g4">
       ${kpi('মাস শেষের অনুমান', tk(s.pace.forecast), s.pace.elapsed < s.pace.days ? `${s.pace.elapsed}/${s.pace.days} দিনের গতিতে` : 'মাস শেষ')}
       ${kpi('ক্লায়েন্ট ধরে রাখা', s.retention != null ? pct(s.retention) : '—', 'গত মাসের ক্লায়েন্টদের মধ্যে এ মাসেও কিনেছে')}
       ${kpi('মার্কেটিং বাজেট', s.budget.usd ? `${usd(s.budget.burned)}` : '—', s.budget.usd ? `/ ${usd(s.budget.usd)} · প্রতি নতুন ক্লায়েন্ট ${s.costPerClient != null ? usd(s.costPerClient) : '—'}` : 'সেট করা হয়নি')}
       ${kpi('রিফান্ড রেট', pct(s.refundRate, 1), `${s.refunds.pending}টা অপেক্ষমাণ`)}
-    </div>
-    <div class="grid g2" id="wgrid">${arrange(widgets)}</div>`;
+    </div>` },
+      { id: 'grid', html: `<div class="grid g2" id="wgrid">${arrange(widgets)}</div>` },
+    ])}`;
   mount(el, html, {
     ...customizeHandlers,
     ...moneyHandler,
+    ...secHandlers,
     openSale: (b) => openSaleDrawer(b.dataset.id),
     companyTarget: () => companyTargetModal(d.company),
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
     profitSetup: () => openProfitSetup(),
-  }, (root) => { loadPeriod(root, ''); animateCompany(root); });
+  }, (root) => { loadPeriod(root, ''); animateCompany(root); wireMasonry(root); });
 }
