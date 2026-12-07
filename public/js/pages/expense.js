@@ -1,0 +1,396 @@
+// Expense module — its own page, separate from sales. Employees: add + my records only.
+// CEO/Accounts: overview, all expenses (review), vendor payments, refunds, reports; CEO also salary + categories.
+import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, formData, isCeo, dateFmt, monthName } from '../ui.js';
+
+const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
+const ST = {
+  pending: ['রিভিউ বাকি', 'warn'], approved: ['অ্যাপ্রুভড', 'good'], rejected: ['বাতিল', 'bad'],
+  correction: ['ঠিক করতে হবে', 'info'], void: ['Void', ''],
+};
+const chip = (s) => { const [l, c] = ST[s] || [s, '']; return `<span class="chip ${c}">${l}</span>`; };
+const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+let META = null;
+// Small text prompt in our own modal (browser prompt() looks out of place)
+const askText = (title, ph = '') => new Promise((res) => {
+  let done = false;
+  modal({
+    title, body: `<textarea id="askT" rows="3" placeholder="${esc(ph)}" style="width:100%"></textarea>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>ঠিক আছে</button>',
+    onMount: (root, close) => {
+      root.querySelector('[data-ok]').onclick = () => { const v = root.querySelector('#askT').value.trim(); if (!v) return; done = true; close(); res(v); };
+      root.parentElement.addEventListener('click', (e) => { if (!done && (e.target === root.parentElement || e.target.closest('[data-close]'))) res(''); });
+    },
+  });
+});
+
+// ---------- receipt: shrink photos on the phone before upload ----------
+async function prepFile(file) {
+  if (!file) return null;
+  if (file.type === 'application/pdf') {
+    if (file.size > 2.5 * 1024 * 1024) throw new Error('PDF ২.৫MB এর কম হতে হবে');
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  }
+  if (!/^image\//.test(file.type)) throw new Error('শুধু ছবি বা PDF');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('ছবি পড়া যায়নি')); i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.8);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- the add / edit form (same for everyone) ----------
+function formHtml(m, e = {}) {
+  const cat = m.categories.find((c) => c._id === e.categoryId) || null;
+  return `<form class="xform" autocomplete="off">
+    <div class="xf-row2">
+      <label class="field">তারিখ<input type="date" name="date" value="${esc(e.date || m.today)}" max="${m.today}" required></label>
+      <label class="field">টাকা (৳)<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount != null ? e.amount : ''}" placeholder="0" required></label>
+    </div>
+    <label class="field">ক্যাটাগরি<select name="categoryId" required><option value="">বাছাই করুন</option>${m.categories.map((c) => `<option value="${c._id}" data-kind="${c.kind}" ${c._id === e.categoryId ? 'selected' : ''}>${esc(c.name)}${c.visibility === 'ceo' ? ' 🔒' : ''}</option>`).join('')}</select></label>
+    <div class="xk xk-vendor ${cat && cat.kind === 'vendor' ? '' : 'hide'}">
+      <div class="xf-row2">
+        <label class="field">ভ্যান্ডর<select name="vendorId"><option value="">— বাছাই করুন —</option>${m.vendors.map((v) => `<option value="${v._id}" ${v._id === e.vendorId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+        <label class="field">সার্ভিস <span class="hint">ঐচ্ছিক</span><select name="serviceId"><option value="">—</option>${m.services.map((s) => `<option value="${s._id}" data-v="${s.vendorIds.join(' ')}" ${s._id === e.serviceId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+      </div>
+    </div>
+    <div class="xk xk-refund ${cat && cat.kind === 'refund' ? '' : 'hide'}">
+      <div class="xf-row2">
+        <label class="field">ক্লায়েন্ট<input name="clientName" list="xClients" value="${esc(e.clientName || '')}" placeholder="নাম লিখে খুঁজুন"><datalist id="xClients">${m.clients.map((c) => `<option value="${esc(c.name)}">${esc(c.phone)}</option>`).join('')}</datalist></label>
+        <label class="field">সেল / ইনভয়েস নম্বর <span class="hint">ঐচ্ছিক</span><input name="saleRef" value="${esc(e.saleRef || '')}" placeholder="MB-…"></label>
+      </div>
+    </div>
+    <label class="field xk-payee">কাকে দেওয়া হলো <span class="hint">নাম</span><input name="payee" value="${esc(e.payee || '')}" placeholder="যেমন দোকান / ব্যক্তির নাম"></label>
+    <label class="field">পেমেন্ট মেথড<input type="hidden" name="method" value="${esc(e.method || '')}">
+      <div class="xmethods">${m.methods.map((x) => `<button type="button" data-m="${esc(x)}" class="${x === e.method ? 'on' : ''}">${esc(x)}</button>`).join('')}</div></label>
+    <label class="field">ট্রানজেকশন আইডি / রেফারেন্স<input name="ref" value="${esc(e.ref || '')}" placeholder="TrxID, চেক নং …"></label>
+    <label class="field">রসিদ / স্ক্রিনশট <span class="hint">ছবি বা PDF</span>
+      <div class="xfile"><input type="file" name="file" accept="image/*,application/pdf"><span class="xfile-name">${e.hasReceipt ? '✓ আগের রসিদ আছে' : ''}</span></div></label>
+    <label class="field">নোট <span class="hint">ঐচ্ছিক</span><textarea name="note" rows="2">${esc(e.note || '')}</textarea></label>
+  </form>`;
+}
+function wireForm(root, m) {
+  const f = root.querySelector('.xform');
+  const kind = () => (f.categoryId.selectedOptions[0] || {}).dataset?.kind || '';
+  const sync = () => {
+    const k = kind();
+    f.querySelector('.xk-vendor').classList.toggle('hide', k !== 'vendor');
+    f.querySelector('.xk-refund').classList.toggle('hide', k !== 'refund');
+    f.querySelector('.xk-payee').classList.toggle('hide', k === 'refund');
+  };
+  f.categoryId.addEventListener('change', sync); sync();
+  f.vendorId.addEventListener('change', () => { // vendor's own services first
+    const v = f.vendorId.value;
+    [...f.serviceId.options].forEach((o) => { if (o.value) o.hidden = !!v && !!o.dataset.v && !o.dataset.v.split(' ').includes(v); });
+  });
+  f.querySelector('.xmethods').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    f.method.value = b.dataset.m; f.querySelectorAll('.xmethods button').forEach((x) => x.classList.toggle('on', x === b));
+  });
+  f.file.addEventListener('change', () => { f.querySelector('.xfile-name').textContent = f.file.files[0] ? f.file.files[0].name : ''; });
+  // Build the request body (uploads the receipt first)
+  return async () => {
+    const d = formData(f);
+    if (!d.categoryId) throw new Error('ক্যাটাগরি বাছাই করুন');
+    if (!(Number(d.amount) > 0)) throw new Error('টাকার পরিমাণ দিন');
+    if (!d.method) throw new Error('পেমেন্ট মেথড বাছাই করুন');
+    if (kind() === 'refund') {
+      const c = m.clients.find((x) => x.name.toLowerCase() === String(d.clientName || '').toLowerCase());
+      d.clientId = c ? c._id : '';
+      if (!d.clientId && !d.saleRef) throw new Error('তালিকা থেকে ক্লায়েন্ট বাছাই করুন বা সেল নম্বর দিন');
+    }
+    delete d.clientName; delete d.file;
+    if (f.file.files[0]) { const dataUrl = await prepFile(f.file.files[0]); d.receiptId = (await post('/api/expense/receipt', { dataUrl })).receiptId; }
+    return d;
+  };
+}
+function openForm(m, e, done) {
+  modal({
+    title: e ? `খরচ এডিট — ${esc(e.no)}` : 'নতুন খরচ', body: formHtml(m, e || {}) + (e && m.admin && e.submittedBy !== S.user._id ? '<label class="field">কেন বদলালেন <span class="hint">অডিটে থাকবে</span><input id="xReason"></label>' : ''),
+    foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>${e ? 'সেভ' : 'জমা দিন'}</button>`,
+    onMount: (root, close) => {
+      const build = wireForm(root, m);
+      root.querySelector('[data-ok]').onclick = (ev) => withBusy(ev.target, async () => {
+        try {
+          const body = await build(); const r = root.querySelector('#xReason'); if (r) body.reason = r.value;
+          if (e) await put('/api/expenses/' + e._id, body); else await post('/api/expenses', body);
+          toast(e ? 'সেভ হয়েছে' : (m.admin ? 'খরচ যোগ হয়েছে ✓' : 'জমা হয়েছে — রিভিউর অপেক্ষায়'), 'ok'); close(); done && done();
+        } catch (err) { errToast(err); }
+      });
+    },
+  });
+}
+
+// ---------- employee view ----------
+async function employeeView(el, m) {
+  const mine = await get('/api/expenses/mine');
+  const html = `<div class="page-head"><div><h1>খরচ</h1><p>অফিসের কোনো খরচ করলে এখানে জমা দিন — CEO/Accounts রিভিউ করবেন।</p></div></div>
+  <div class="xgrid">
+    <div class="card"><div class="card-head"><h2>${icon('plus', 'ico')} খরচ যোগ করুন</h2></div>${formHtml(m)}
+      <div class="row" style="margin-top:12px"><button class="btn primary" data-act="submit">${icon('check')} জমা দিন</button></div></div>
+    <div class="card"><div class="card-head"><h2>আমার খরচ</h2></div>${mineList(mine)}</div>
+  </div>`;
+  mount(el, html, {
+    submit: (b) => withBusy(b, async () => { try { await post('/api/expenses', await el._build()); toast('জমা হয়েছে — রিভিউর অপেক্ষায়', 'ok'); refresh(); } catch (err) { errToast(err); } }),
+    edit: (b) => openForm(m, mine.find((x) => x._id === b.dataset.id), refresh),
+    remove: async (b) => { if (await confirmBox('খরচটা মুছে ফেলবেন?')) { try { await del('/api/expenses/' + b.dataset.id); toast('মুছে ফেলা হলো'); refresh(); } catch (err) { errToast(err); } } },
+    receipt: (b) => window.open('/api/expenses/' + b.dataset.id + '/receipt', '_blank'),
+  }, (root) => { el._build = wireForm(root.querySelector('.card'), m); });
+}
+const mineList = (list) => (list.length ? `<div class="xlist">${list.map((e) => `
+  <div class="xrow"><div class="xr-main"><b>${esc(e.categoryName)}</b><small>${dateFmt(e.date)} · ${esc(e.payee || e.clientName || '')} · ${esc(e.method)}${e.ref ? ' · ' + esc(e.ref) : ''}</small>
+    ${e.reviewNote && e.status !== 'approved' ? `<small class="xnote">↻ ${esc(e.reviewNote)}</small>` : ''}</div>
+    <div class="xr-side"><b class="num">${tk(e.amount)}</b>${chip(e.status)}
+      <span class="row nowrap">${e.hasReceipt ? `<button class="btn sm ghost icon" data-act="receipt" data-id="${e._id}" title="রসিদ">${icon('report')}</button>` : ''}
+      ${['pending', 'correction'].includes(e.status) ? `<button class="btn sm ghost icon" data-act="edit" data-id="${e._id}" title="এডিট">${icon('edit')}</button><button class="btn sm ghost icon" data-act="remove" data-id="${e._id}" title="মুছুন">${icon('trash')}</button>` : ''}</span></div></div>`).join('')}</div>`
+  : '<div class="empty">এখনো কোনো খরচ জমা দেননি</div>');
+
+// ---------- admin view ----------
+const TABS = [['overview', 'ওভারভিউ'], ['all', 'সব খরচ'], ['vendor', 'ভ্যান্ডর পেমেন্ট'], ['refund', 'ক্লায়েন্ট রিফান্ড'], ['salary', 'স্যালারি', true], ['categories', 'ক্যাটাগরি', true], ['reports', 'রিপোর্ট']];
+export async function expensePage(el, { query }) {
+  META = await get('/api/expense/meta');
+  if (!META.admin) return employeeView(el, META);
+  const tab = TABS.some(([k, , c]) => k === query.tab && (!c || isCeo())) ? query.tab : 'overview';
+  const head = `<div class="page-head"><div><h1>খরচ</h1><p>সেলসের হিসাব থেকে আলাদা · ${isCeo() ? 'শুধু আপনি পুরো হিসাব দেখেন' : 'স্যালারি ও প্রাইভেট খরচ CEO ছাড়া কেউ দেখে না'}</p></div>
+    <button class="btn primary" data-act="add">${icon('plus')} নতুন খরচ</button></div>
+    <div class="xtabs">${TABS.filter(([, , c]) => !c || isCeo()).map(([k, l]) => `<a href="#/expense?tab=${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+  const common = { add: () => openForm(META, null, refresh) };
+  if (tab === 'overview') return overview(el, head, common);
+  if (tab === 'salary') return salary(el, head, common, query);
+  if (tab === 'categories') return categories(el, head, common);
+  if (tab === 'reports') return reports(el, head, common, query);
+  return listTab(el, head, common, query, tab === 'all' ? '' : tab);
+}
+
+function bars(rows, max) {
+  if (!rows.length) return '<div class="empty small">এখনো কিছু নেই</div>';
+  const top = max || Math.max(...rows.map((r) => r.amount), 1);
+  return `<div class="xbars">${rows.slice(0, 8).map((r) => `<div class="xbar"><span>${esc(r.name)}</span><b class="num">${tk(r.amount)}</b><i style="width:${Math.max(2, (r.amount / top) * 100)}%"></i></div>`).join('')}</div>`;
+}
+function trendSvg(daily) {
+  const W = 600; const H = 120; const n = daily.length; const max = Math.max(...daily.map((d) => d.amount), 1);
+  const bw = W / Math.max(1, n);
+  return `<svg class="xtrend" viewBox="0 0 ${W} ${H + 18}" preserveAspectRatio="none">${daily.map((d, i) => { const h = (d.amount / max) * H; const w = Math.min(bw * 0.64, 26); return `<rect x="${(i * bw + (bw - w) / 2).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(d.amount ? 2 : 0, h).toFixed(1)}" rx="2"><title>${d.date}: ${tk(d.amount)}</title></rect>`; }).join('')}
+    <text x="0" y="${H + 14}">${dateFmt(daily[0] && daily[0].date)}</text><text x="${W}" y="${H + 14}" text-anchor="end">${dateFmt(daily[n - 1] && daily[n - 1].date)}</text></svg>`;
+}
+async function overview(el, head, common) {
+  const t = META.today;
+  const q = { from: sessionStorage.getItem('xFrom') || `${t.slice(0, 7)}-01`, to: sessionStorage.getItem('xTo') || t };
+  const s = await get('/api/expense/summary' + qs(q));
+  const card = (l, v, extra = '') => `<div class="card kpi"><div class="label">${l}</div><div class="value">${tk(v)}</div>${extra}</div>`;
+  const html = `${head}
+  ${s.pending.count ? `<a class="xpending" href="#/expense?tab=all&status=pending">${icon('inbox', 'ico')} <b>${s.pending.count}টা খরচ রিভিউ বাকি</b> · ${tk(s.pending.amount)} <span>দেখুন →</span></a>` : ''}
+  <div class="grid g3 xcards">
+    ${card('আজ', s.cards.today)}${card('গতকাল', s.cards.yesterday)}${card('শেষ ৭ দিন', s.cards.last7)}
+    ${card('এই মাস', s.cards.month)}${card('গত মাস', s.cards.lastMonth)}
+    ${card('নিজে বাছাই', s.cards.range, `<div class="xrange"><input type="date" id="xF" value="${s.from}"><span>→</span><input type="date" id="xT" value="${s.to}"></div>`)}
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card span2"><div class="card-head"><div><h2>দিনভিত্তিক খরচ</h2><div class="sub">${dateFmt(s.from)} – ${dateFmt(s.to)} · শুধু অ্যাপ্রুভড</div></div></div>${trendSvg(s.daily)}</div>
+    <div class="card"><div class="card-head"><h2>ক্যাটাগরি অনুযায়ী</h2></div>${bars(s.byCategory)}</div>
+    <div class="card"><div class="card-head"><h2>ভ্যান্ডর অনুযায়ী</h2></div>${bars(s.byVendor)}</div>
+    <div class="card"><div class="card-head"><h2>পেমেন্ট মেথড</h2></div>${bars(s.byMethod)}</div>
+    <div class="card"><div class="card-head"><h2>কে জমা দিয়েছে</h2></div>${bars(s.byEmployee)}</div>
+  </div>`;
+  mount(el, html, common, (root) => {
+    const go = () => { sessionStorage.setItem('xFrom', root.querySelector('#xF').value); sessionStorage.setItem('xTo', root.querySelector('#xT').value); refresh(); };
+    root.querySelector('#xF').onchange = go; root.querySelector('#xT').onchange = go;
+  });
+}
+
+async function listTab(el, head, common, query, kind) {
+  const t = META.today;
+  const f = { from: query.from || addDays(t, -29), to: query.to || t, category: query.category || '', vendor: query.vendor || '', by: query.by || '', method: query.method || '', status: query.status || '', q: query.q || '', kind };
+  const [d, s] = await Promise.all([get('/api/expenses' + qs(f)), kind === 'vendor' ? get('/api/expense/summary' + qs({ from: f.from, to: f.to })) : null]);
+  const cats = await get('/api/expense/categories').catch(() => META.categories);
+  const tab = kind || 'all';
+  const sel = (name, opts, cur, all) => `<select name="${name}"><option value="">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const html = `${head}
+  ${s ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>ভ্যান্ডর অনুযায়ী মোট</h2><div class="sub">এই সময়ের অ্যাপ্রুভড পেমেন্ট</div></div></div>${bars(s.byVendor)}</div>` : ''}
+  <form class="card xfilters" id="xf">
+    <input type="date" name="from" value="${f.from}"><input type="date" name="to" value="${f.to}">
+    ${kind ? '' : sel('category', cats.map((c) => [c._id, c.name]), f.category, 'সব ক্যাটাগরি')}
+    ${kind === 'refund' ? '' : sel('vendor', META.vendors.map((v) => [v._id, v.name]), f.vendor, 'সব ভ্যান্ডর')}
+    ${sel('by', d.submitters.map((x) => [x.id, x.name]), f.by, 'সবাই')}
+    ${sel('method', META.methods.map((x) => [x, x]), f.method, 'সব মেথড')}
+    ${sel('status', Object.entries(ST).map(([k, [l]]) => [k, l]).concat([['all', 'সব (Void সহ)']]), f.status, 'Void ছাড়া সব')}
+    <input name="q" value="${esc(f.q)}" placeholder="খুঁজুন: নাম, TrxID, নম্বর…">
+    <button class="btn sm primary">ফিল্টার</button>
+    <a class="btn sm" href="/api/expenses/export.csv${qs(f)}">${icon('download')} Excel (CSV)</a>
+  </form>
+  <div class="xsum"><span>${d.count}টা</span><span>অ্যাপ্রুভড <b class="num">${tk(d.approved)}</b></span><span>রিভিউ বাকি <b class="num">${tk(d.pending)}</b></span></div>
+  <div class="card"><div class="table-wrap"><table class="t cards"><thead><tr><th>তারিখ</th><th>ক্যাটাগরি</th><th>কাকে</th><th>মেথড / রেফ</th><th>জমা দিয়েছেন</th><th class="num">টাকা</th><th>স্ট্যাটাস</th><th></th></tr></thead><tbody>
+    ${d.rows.length ? d.rows.map((e) => `<tr data-act="open" data-id="${e._id}" class="xclick">
+      <td data-l="তারিখ">${dateFmt(e.date)}<div class="small faint">${esc(e.no)}</div></td>
+      <td data-l="ক্যাটাগরি">${esc(e.categoryName)}${e.ceoOnly ? ' 🔒' : ''}</td>
+      <td data-l="কাকে">${esc(e.vendorName || e.clientName || e.payee || '—')}${e.serviceName ? `<div class="small faint">${esc(e.serviceName)}</div>` : ''}${e.saleRef ? `<div class="small faint">${esc(e.saleRef)}</div>` : ''}</td>
+      <td data-l="মেথড">${esc(e.method)}<div class="small faint">${esc(e.ref || '')}</div></td>
+      <td data-l="জমা">${esc(e.submittedByName)}</td>
+      <td data-l="টাকা" class="num"><b>${tk(e.amount)}</b>${e.dupOf ? `<div class="small" style="color:var(--warn)" title="একই দিনে একই অংক ও প্রাপক: ${esc(e.dupOf)}">⚠ ডুপ্লিকেট?</div>` : ''}</td>
+      <td data-l="স্ট্যাটাস">${chip(e.status)}${e.paymentStatus === 'unpaid' ? ' <span class="chip">দেওয়া বাকি</span>' : ''}</td>
+      <td>${e.status === 'pending' ? `<span class="row nowrap"><button class="btn sm primary" data-act="approve" data-id="${e._id}">${icon('check')}</button><button class="btn sm" data-act="correct" data-id="${e._id}" title="ঠিক করতে বলুন">${icon('edit')}</button><button class="btn sm" data-act="reject" data-id="${e._id}" title="বাতিল">${icon('x')}</button></span>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="8"><div class="empty">কোনো খরচ নেই</div></td></tr>'}
+  </tbody></table></div></div>`;
+  const byId = (id) => d.rows.find((x) => x._id === id);
+  const review = async (id, action) => {
+    let note = '';
+    if (action !== 'approve') { note = await askText(action === 'reject' ? 'বাতিলের কারণ' : 'কী ঠিক করতে হবে', 'কর্মী এই লেখাটা দেখবে'); if (!note) return; }
+    try { await post(`/api/expenses/${id}/review`, { action, note }); toast('আপডেট হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); }
+  };
+  mount(el, html, {
+    ...common,
+    approve: (b) => review(b.dataset.id, 'approve'), reject: (b) => review(b.dataset.id, 'reject'), correct: (b) => review(b.dataset.id, 'correction'),
+    open: (b, ev) => { if (ev && ev.target.closest('button')) return; detail(byId(b.dataset.id), review); },
+  }, (root) => {
+    root.querySelector('#xf').onsubmit = (ev) => { ev.preventDefault(); const v = formData(ev.target); location.hash = `#/expense${qs({ tab, ...v })}`; };
+  });
+}
+function detail(e, review) {
+  const row = (l, v) => (v ? `<div class="xd"><span>${l}</span><b>${v}</b></div>` : '');
+  modal({
+    title: `${esc(e.no)} · ${esc(e.categoryName)}`,
+    body: `<div class="xdetail">
+      ${row('টাকা', `<span class="num">${tk(e.amount)}</span>`)}${row('তারিখ', dateFmt(e.date))}${row('স্ট্যাটাস', chip(e.status) + (e.paymentStatus === 'unpaid' ? ' <span class="chip">দেওয়া বাকি</span>' : ''))}
+      ${row('ভ্যান্ডর', esc(e.vendorName))}${row('সার্ভিস', esc(e.serviceName))}${row('ক্লায়েন্ট', esc(e.clientName))}${row('সেল রেফ', esc(e.saleRef))}${row('কাকে', esc(e.payee))}
+      ${row('মেথড', esc(e.method))}${row('রেফারেন্স', esc(e.ref))}${row('নোট', esc(e.note))}
+      ${row('জমা দিয়েছেন', esc(e.submittedByName) + (e.member ? ` (${esc(e.member)})` : ''))}${row('অ্যাপ্রুভ', e.approvedBy ? `${esc(e.approvedBy)} · ${dateFmt(e.approvedAt)}` : '')}${row('রিভিউ নোট', esc(e.reviewNote))}
+      ${e.dupOf ? `<div class="xwarn">⚠ একই দিনে একই অংক ও প্রাপকের আরেকটা খরচ আছে: ${esc(e.dupOf)}</div>` : ''}
+      ${e.hasReceipt ? `<a class="btn sm" target="_blank" href="/api/expenses/${e._id}/receipt">${icon('report')} রসিদ দেখুন</a>` : ''}
+      <details class="xaudit"><summary>অডিট ট্রেইল (${(e.audit || []).length})</summary>${(e.audit || []).map((a) => `<div><b>${esc(a.by)}</b> · ${esc(a.action)} · ${dateFmt(a.at)}${a.note ? ` — ${esc(a.note)}` : ''}${a.changes ? `<div class="small faint">${Object.entries(a.changes).map(([k, [x, y]]) => `${esc(k)}: ${esc(x)} → ${esc(y)}`).join(' · ')}</div>` : ''}</div>`).join('')}</details>
+    </div>`,
+    foot: `${e.status !== 'void' ? `<button class="btn danger" data-v>Void</button>` : ''}<span class="grow"></span>
+      ${e.status !== 'void' && (!e.salaryRecordId || isCeo()) ? `<button class="btn" data-e>${icon('edit')} ঠিক করুন</button>` : ''}
+      ${e.status === 'pending' || e.status === 'correction' ? `<button class="btn" data-c>ঠিক করতে বলুন</button><button class="btn primary" data-a>${icon('check')} অ্যাপ্রুভ</button>` : ''}`,
+    onMount: (root, close) => {
+      const on = (sel, fn) => { const b = root.querySelector(sel); if (b) b.onclick = fn; };
+      on('[data-a]', () => { close(); review(e._id, 'approve'); });
+      on('[data-c]', () => { close(); review(e._id, 'correction'); });
+      on('[data-e]', () => { close(); openForm({ ...META, categories: META.categories.concat(META.categories.some((c) => c._id === e.categoryId) ? [] : [{ _id: e.categoryId, name: e.categoryName, kind: e.kind, visibility: 'ceo' }]) }, e, refresh); });
+      on('[data-v]', async () => {
+        const why = await askText('কেন Void করছেন?', 'অডিটে থাকবে'); if (!why) return;
+        try { await del(`/api/expenses/${e._id}?reason=${encodeURIComponent(why)}`); toast('Void করা হলো'); close(); refresh(); } catch (err) { errToast(err); }
+      });
+    },
+  });
+}
+
+// ---------- salary (CEO only) ----------
+async function salary(el, head, common, query) {
+  const month = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : S.month || META.today.slice(0, 7);
+  const d = await get('/api/salary' + qs({ month }));
+  const html = `${head}
+  <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>${icon('shield', 'ico')} স্যালারি — ${monthName(month)}</h2><div class="sub">শুধু CEO দেখেন · Paid করলে খরচে নিজে থেকে যোগ হয় (একবারই)</div></div>
+    <div class="row nowrap"><input type="month" id="sMonth" value="${month}"><button class="btn sm" data-act="gen">${icon('plus')} এই মাসের রেকর্ড বানান</button></div></div>
+    <div class="xsum"><span>মোট দেয় <b class="num">${tk(d.total)}</b></span><span>দেওয়া হয়েছে <b class="num">${tk(d.paid)}</b></span><span>বাকি <b class="num">${tk(d.total - d.paid)}</b></span></div></div>
+  <div class="card"><div class="table-wrap"><table class="t cards xsal"><thead><tr><th>কর্মী</th><th class="num">বেসিক (স্থায়ী)</th><th class="num">এই মাসের বেসিক</th><th class="num">বোনাস</th><th class="num">কমিশন</th><th class="num">কর্তন</th><th class="num">দেয়</th><th>স্ট্যাটাস</th><th></th></tr></thead><tbody>
+    ${d.rows.map((r) => { const x = r.record; const paid = x && x.status === 'paid'; return `<tr data-m="${r.memberId}">
+      <td data-l="কর্মী"><b>${esc(r.name)}</b><div class="small faint">${esc(r.team)}</div></td>
+      <td data-l="বেসিক"><span class="row nowrap"><input type="number" min="0" name="cfg" value="${r.basic || ''}" placeholder="0"><button class="btn sm ghost icon" data-act="saveCfg" title="স্থায়ী বেতন সেভ">${icon('check')}</button></span></td>
+      <td data-l="এই মাসের বেসিক"><input type="number" min="0" name="basic" value="${x ? x.basic : r.basic || ''}" ${paid ? 'disabled' : ''}></td>
+      <td data-l="বোনাস"><input type="number" min="0" name="bonus" value="${x ? x.bonus || '' : ''}" ${paid ? 'disabled' : ''}></td>
+      <td data-l="কমিশন"><input type="number" min="0" name="commission" value="${x ? x.commission || '' : ''}" ${paid ? 'disabled' : ''}></td>
+      <td data-l="কর্তন"><input type="number" min="0" name="deduction" value="${x ? x.deduction || '' : ''}" ${paid ? 'disabled' : ''}></td>
+      <td data-l="দেয়" class="num"><b data-pay>${tk(x ? x.payable : r.basic)}</b></td>
+      <td data-l="স্ট্যাটাস">${paid ? `<span class="chip good">Paid · ${dateFmt(x.paidDate)}</span>` : x ? '<span class="chip warn">বাকি</span>' : '<span class="chip">রেকর্ড নেই</span>'}</td>
+      <td>${paid ? '' : `<span class="row nowrap"><button class="btn sm" data-act="saveRec">সেভ</button>${x ? `<button class="btn sm primary" data-act="pay" data-id="${x._id}">Paid</button>` : ''}</span>`}</td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">কোনো কর্মী নেই — টিম পেজ থেকে মেম্বার যোগ করুন</div></td></tr>'}
+  </tbody></table></div></div>`;
+  const val = (tr, n) => tr.querySelector(`[name=${n}]`).value;
+  mount(el, html, {
+    ...common,
+    gen: (b) => withBusy(b, async () => { try { const r = await post('/api/salary/generate', { month }); toast(`${r.created}টা রেকর্ড তৈরি হলো`, 'ok'); refresh(); } catch (err) { errToast(err); } }),
+    saveCfg: async (b) => { const tr = b.closest('tr'); try { await put('/api/salary/config/' + tr.dataset.m, { basic: val(tr, 'cfg') }); toast('স্থায়ী বেতন সেভ হলো — আগের মাসের রেকর্ড বদলায়নি', 'ok'); } catch (err) { errToast(err); } },
+    saveRec: async (b) => { const tr = b.closest('tr'); try { await post('/api/salary/records', { memberId: tr.dataset.m, month, basic: val(tr, 'basic'), bonus: val(tr, 'bonus'), commission: val(tr, 'commission'), deduction: val(tr, 'deduction') }); toast('সেভ হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); } },
+    pay: (b) => modal({
+      title: 'বেতন দেওয়া হলো', body: `<form id="pf" class="stack"><label class="field">তারিখ<input type="date" name="date" value="${META.today}" max="${META.today}"></label>
+        <label class="field">মেথড<select name="method">${META.methods.map((x) => `<option ${x === 'Bank Transfer' ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <label class="field">রেফারেন্স <span class="hint">ঐচ্ছিক</span><input name="ref"></label>
+        <label class="field">প্রমাণ <span class="hint">ঐচ্ছিক</span><input type="file" name="file" accept="image/*,application/pdf"></label></form>`,
+      foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>Paid করুন</button>',
+      onMount: (root, close) => { root.querySelector('[data-ok]').onclick = (ev) => withBusy(ev.target, async () => {
+        try {
+          const f = root.querySelector('#pf'); const body = formData(f); delete body.file;
+          if (f.file.files[0]) body.receiptId = (await post('/api/expense/receipt', { dataUrl: await prepFile(f.file.files[0]) })).receiptId;
+          await post(`/api/salary/records/${b.dataset.id}/pay`, body); toast('Paid ✓ — খরচে যোগ হয়েছে', 'ok'); close(); refresh();
+        } catch (err) { errToast(err); }
+      }); },
+    }),
+  }, (root) => {
+    root.querySelector('#sMonth').onchange = (e) => { location.hash = `#/expense?tab=salary&month=${e.target.value}`; };
+    root.querySelectorAll('tr[data-m]').forEach((tr) => tr.addEventListener('input', () => {
+      const n = (k) => Number((tr.querySelector(`[name=${k}]`) || {}).value) || 0;
+      tr.querySelector('[data-pay]').textContent = tk(n('basic') + n('bonus') + n('commission') - n('deduction'));
+    }));
+  });
+}
+
+// ---------- categories (CEO) ----------
+async function categories(el, head, common) {
+  const list = await get('/api/expense/categories');
+  const KIND = { vendor: 'ভ্যান্ডর', refund: 'রিফান্ড', salary: 'স্যালারি', general: 'সাধারণ' };
+  const html = `${head}
+  <div class="card"><div class="card-head"><div><h2>খরচের ক্যাটাগরি</h2><div class="sub">"শুধু CEO" ক্যাটাগরি কর্মীরা দেখতেও পায় না</div></div></div>
+  <div class="table-wrap"><table class="t cards"><thead><tr><th>নাম</th><th>ধরন</th><th>কে দেখবে</th><th>সক্রিয়</th><th></th></tr></thead><tbody>
+    ${list.map((c) => `<tr data-id="${c._id}"><td data-l="নাম"><input name="name" value="${esc(c.name)}"></td><td data-l="ধরন">${KIND[c.kind] || c.kind}</td>
+      <td data-l="কে দেখবে"><select name="visibility" ${c.kind === 'salary' ? 'disabled' : ''}><option value="all" ${c.visibility !== 'ceo' ? 'selected' : ''}>সবাই (কর্মীরা দিতে পারবে)</option><option value="ceo" ${c.visibility === 'ceo' ? 'selected' : ''}>শুধু CEO 🔒</option></select></td>
+      <td data-l="সক্রিয়"><input type="checkbox" name="active" ${c.active !== false ? 'checked' : ''}></td><td><button class="btn sm" data-act="save">সেভ</button></td></tr>`).join('')}
+    <tr><td data-l="নতুন"><input id="nName" placeholder="নতুন ক্যাটাগরির নাম"></td><td><select id="nKind"><option value="general">সাধারণ</option><option value="vendor">ভ্যান্ডর</option><option value="refund">রিফান্ড</option></select></td>
+      <td><select id="nVis"><option value="all">সবাই</option><option value="ceo">শুধু CEO 🔒</option></select></td><td></td><td><button class="btn sm primary" data-act="new">${icon('plus')} যোগ</button></td></tr>
+  </tbody></table></div></div>`;
+  mount(el, html, {
+    ...common,
+    save: async (b) => { const tr = b.closest('tr'); const v = (n) => tr.querySelector(`[name=${n}]`); try { await put('/api/expense/categories/' + tr.dataset.id, { name: v('name').value, visibility: v('visibility').value, active: v('active').checked }); toast('সেভ হয়েছে', 'ok'); } catch (err) { errToast(err); } },
+    new: async () => { try { await post('/api/expense/categories', { name: el.querySelector('#nName').value, kind: el.querySelector('#nKind').value, visibility: el.querySelector('#nVis').value }); toast('যোগ হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); } },
+  });
+}
+
+// ---------- reports ----------
+const REPORTS = [['daily', 'দৈনিক'], ['weekly', 'সাপ্তাহিক'], ['monthly', 'মাসিক'], ['vendor', 'ভ্যান্ডর অনুযায়ী'], ['category', 'ক্যাটাগরি অনুযায়ী'], ['employee', 'কে জমা দিয়েছে'], ['salary', 'স্যালারি', true], ['list', 'পুরো তালিকা']];
+async function reports(el, head, common, query) {
+  const t = META.today;
+  const type = REPORTS.some(([k, , c]) => k === query.type && (!c || isCeo())) ? query.type : 'monthly';
+  const from = query.from || `${t.slice(0, 4)}-01-01`; const to = query.to || t;
+  let rows = []; let cols = []; let total = 0;
+  if (type === 'salary') {
+    const months = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7) && months.length < 24;) { months.push(m); const [y, mo] = m.split('-').map(Number); m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; }
+    const all = await Promise.all(months.map((m) => get('/api/salary' + qs({ month: m }))));
+    cols = ['মাস', 'কর্মী', 'বেসিক', 'বোনাস', 'কমিশন', 'কর্তন', 'দেয়', 'স্ট্যাটাস'];
+    all.forEach((d) => d.rows.filter((r) => r.record).forEach((r) => { const x = r.record; rows.push([monthName(d.month), r.name, tk(x.basic), tk(x.bonus), tk(x.commission), tk(x.deduction), tk(x.payable), x.status === 'paid' ? 'Paid' : 'বাকি']); total += x.payable; }));
+  } else {
+    const d = await get('/api/expenses' + qs({ from, to, status: 'approved' }));
+    const list = d.rows;
+    total = list.reduce((a, e) => a + e.amount, 0);
+    const weekOf = (ds) => { const x = new Date(ds + 'T00:00:00Z'); const k = (x.getUTCDay() + 1) % 7; x.setUTCDate(x.getUTCDate() - k); return x.toISOString().slice(0, 10); }; // week starts Saturday
+    const keyFn = { daily: (e) => e.date, weekly: (e) => weekOf(e.date), monthly: (e) => e.date.slice(0, 7), vendor: (e) => e.vendorName || (e.kind === 'vendor' ? e.payee : ''), category: (e) => e.categoryName, employee: (e) => e.submittedByName }[type];
+    if (type === 'list') { cols = ['তারিখ', 'নম্বর', 'ক্যাটাগরি', 'কাকে', 'মেথড', 'রেফ', 'টাকা']; rows = list.map((e) => [dateFmt(e.date), e.no, e.categoryName, e.vendorName || e.clientName || e.payee, e.method, e.ref, tk(e.amount)]); } else {
+      const g = {}; list.forEach((e) => { const k = keyFn(e); if (!k) return; g[k] = g[k] || { n: 0, a: 0 }; g[k].n++; g[k].a += e.amount; });
+      const label = { daily: (k) => dateFmt(k), weekly: (k) => `${dateFmt(k)} সপ্তাহ`, monthly: (k) => monthName(k) }[type] || ((k) => k);
+      const order = ['daily', 'weekly', 'monthly'].includes(type) ? Object.keys(g).sort().reverse() : Object.keys(g).sort((a, b) => g[b].a - g[a].a);
+      cols = [REPORTS.find((r) => r[0] === type)[1], 'কয়টা', 'টাকা', '%'];
+      rows = order.map((k) => [label(k), g[k].n, tk(g[k].a), total ? `${((g[k].a / total) * 100).toFixed(1)}%` : '—']);
+      if (type === 'vendor') total = Object.values(g).reduce((a, x) => a + x.a, 0);
+    }
+  }
+  const title = `${REPORTS.find((r) => r[0] === type)[1]} খরচ রিপোর্ট · ${dateFmt(from)} – ${dateFmt(to)}`;
+  const table = `<table class="t"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}"><div class="empty">এই সময়ে কিছু নেই</div></td></tr>`}</tbody>
+    <tfoot><tr><th colspan="${cols.length - 1}">মোট</th><th>${tk(total)}</th></tr></tfoot></table>`;
+  const html = `${head}
+  <form class="card xfilters" id="rf"><select name="type">${REPORTS.filter(([, , c]) => !c || isCeo()).map(([k, l]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <input type="date" name="from" value="${from}"><input type="date" name="to" value="${to}"><button class="btn sm primary">দেখুন</button>
+    <span class="grow"></span><button type="button" class="btn sm" data-act="pdf">${icon('print')} PDF</button>${type !== 'salary' ? `<a class="btn sm" href="/api/expenses/export.csv${qs({ from, to, status: 'approved' })}">${icon('download')} Excel (CSV)</a>` : `<button type="button" class="btn sm" data-act="csv">${icon('download')} Excel (CSV)</button>`}</form>
+  <div class="card"><div class="card-head"><h2>${title}</h2></div><div class="table-wrap">${table}</div></div>`;
+  mount(el, html, {
+    ...common,
+    pdf: () => {
+      const w = window.open('', '_blank'); if (!w) return toast('পপআপ চালু করুন', 'err');
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:'Hind Siliguri',system-ui,sans-serif;padding:28px;color:#111}h1{font-size:18px;margin:0 0 4px}p{color:#666;margin:0 0 16px;font-size:12px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border-bottom:1px solid #e5e7eb;padding:7px 8px;text-align:left}thead th{background:#FFF4EC;color:#C2410C}tfoot th{border-top:2px solid #FF5C00}.empty{color:#999}</style></head><body><h1>MOAS BD · ${esc(title)}</h1><p>তৈরি: ${new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} · গোপনীয়</p>${table}<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
+      w.document.close();
+    },
+    csv: () => {
+      const esc2 = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+      const blob = new Blob(['﻿' + [cols, ...rows].map((r) => r.map(esc2).join(',')).join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `salary-${from}-${to}.csv`; a.click();
+    },
+  }, (root) => { root.querySelector('#rf').onsubmit = (e) => { e.preventDefault(); location.hash = `#/expense${qs({ tab: 'reports', ...formData(e.target) })}`; }; });
+}

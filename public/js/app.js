@@ -11,6 +11,7 @@ import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from '
 import { settingsPage, applyPrefs } from './pages/settings.js';
 import { wireCharts } from './charts.js';
 import { tasksPage } from './pages/tasks.js';
+import { expensePage } from './pages/expense.js';
 import { initI18n, setLang, getLang } from './i18n.js';
 import { mountLeaderboard, refreshLeaderboard } from './leaderboard.js';
 
@@ -34,6 +35,7 @@ const ROUTES = {
   team: { page: myTeamPage, title: 'আমার টিম' },
   tasks: { page: tasksPage, title: 'টাস্ক ও নোট' },
   settings: { page: settingsPage, title: 'সেটিংস' },
+  expense: { page: expensePage, title: 'খরচ' },
   print: { page: printPage, title: 'মাসিক PDF রিপোর্ট', ceo: true, bare: true },
   invoice: { page: invoicePage, title: 'ইনভয়েস', bare: true },
 };
@@ -44,17 +46,17 @@ function navFor() {
   if (r === 'ceo') return [
     ['', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
-    ['ম্যানেজমেন্ট', [L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
+    ['ম্যানেজমেন্ট', [L('expense', 'receipt', 'খরচ', 'expense'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
   if (r === 'accounts') return [
     ['', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট')]],
+    ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'খরচ', 'expense')]],
     ['', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
     ['', [L('', 'home', 'ড্যাশবোর্ড'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম')]],
-    ['টিম', [L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
+    ['টিম', [L('expense', 'receipt', 'খরচ জমা'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
   ];
 }
 
@@ -205,7 +207,7 @@ async function loadAlerts() {
     // Same page as now → hashchange won't fire, so re-render by hand (it looked like the tap did nothing).
     menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', (e) => { menu.classList.add('hide'); if (a.getAttribute('href') === location.hash) { e.preventDefault(); render(); } }));
     const tk = list.find((a) => a.link === '#/tasks');
-    const counts = { approvals: list.filter((a) => a.link === '#/approvals').length, payments: list.filter((a) => a.link.startsWith('#/payments')).length, tasks: tk ? Number((tk.text.match(/\d+/) || [0])[0]) : 0 };
+    const counts = { approvals: list.filter((a) => a.link === '#/approvals').length, payments: list.filter((a) => a.link.startsWith('#/payments')).length, tasks: tk ? Number((tk.text.match(/\d+/) || [0])[0]) : 0, expense: (() => { const x = list.find((a) => a.link.startsWith('#/expense')); return x ? Number((x.text.match(/\d+/) || [0])[0]) : 0; })() };
     document.querySelectorAll('[data-badge]').forEach((b) => { const c = counts[b.dataset.badge]; b.textContent = c; b.classList.toggle('hide', !c); });
   } catch { /* ignore */ }
 }
