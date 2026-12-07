@@ -564,7 +564,11 @@ function importExcel(m) {
 
 // ---------- voice: say it (or type it), check the cards, submit ----------
 function voiceEntry(m) {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // iPhone home-screen app / some phones have no speech-to-text in the browser → record audio and let the server's AI listen.
+  const SR0 = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const standalone = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const canRec = !!(m.audioAi && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  const SR = SR0 && !(standalone && /iPhone|iPad|iPod/i.test(navigator.userAgent) && canRec) ? SR0 : null;
   let items = []; let rec = null; let listening = false;
   const catOpts = (sel) => m.categories.map((c) => `<option value="${c._id}" ${c._id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const nameOf = (list, id) => ((list || []).find((x) => x._id === id) || {}).name || '';
@@ -585,8 +589,8 @@ function voiceEntry(m) {
   modal({
     title: '🎤 ভয়েসে খরচ', wide: true,
     body: `<div class="stack">
-      <div class="vmic"><button type="button" class="vmic-btn" id="vMic" ${SR ? '' : 'disabled'}>🎤</button>
-        <div><b id="vState">${SR ? 'চাপ দিয়ে বলুন' : 'এই ব্রাউজারে মাইক নেই — কিবোর্ডের 🎤 দিয়ে বলুন বা লিখুন'}</b>
+      <div class="vmic"><button type="button" class="vmic-btn" id="vMic" ${SR || canRec ? '' : 'disabled'}>🎤</button>
+        <div><b id="vState">${SR || canRec ? 'চাপ দিয়ে বলুন' : 'এই ফোনে মাইক চালু করা যায়নি — কিবোর্ডের 🎤 দিয়ে বলুন বা লিখুন'}</b>
         <small>যেমন: "আজকে শপারজি থেকে ২০ হাজার টাকার ডলার নিলাম সিটি ব্যাংক থেকে"${m.ceo ? ', "রিজুকে স্যালারি দিলাম, মুগ্ধকে ১৮ হাজার টাকা স্যালারি দিলাম"' : ''}</small></div></div>
       <textarea id="vText" rows="3" placeholder="এখানে লেখা আসবে — চাইলে নিজেও লিখতে / ঠিক করতে পারেন"></textarea>
       <div class="row"><button type="button" class="btn primary" id="vParse">${icon('spark')} বুঝে নিন</button><span class="small muted" id="vInfo"></span></div>
@@ -596,26 +600,59 @@ function voiceEntry(m) {
       const T = root.querySelector('#vText'); const st = root.querySelector('#vState'); const mic = root.querySelector('#vMic'); const okBtn = root.querySelector('[data-ok]');
       const draw = () => { root.querySelector('#vItems').innerHTML = items.map(card).join(''); okBtn.disabled = !items.some((x) => !x.done); };
       const stop = () => { listening = false; mic.classList.remove('on'); st.textContent = 'চাপ দিয়ে বলুন'; try { rec && rec.stop(); } catch { /* ignore */ } };
+      let recorder = null; let chunks = []; let streamRef = null;
+      const setItems = (got, info) => {
+        got.forEach((x) => { if (!x.categoryId) x.categoryId = (m.categories.find((c) => c.name === 'Other Expense') || m.categories[0] || {})._id; if (x.type === 'salary' && !m.ceo) x.type = 'expense'; });
+        items = items.filter((x) => x.done).concat(got);
+        root.querySelector('#vInfo').textContent = got.length ? `${got.length}টা পাওয়া গেল${info || ''} — মিলিয়ে নিন` : 'কিছু বোঝা যায়নি — টাকার অংকসহ আবার বলুন';
+        draw();
+      };
+      const startRec = async () => {
+        try { streamRef = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('মাইকের অনুমতি দিন (Settings → Safari/Chrome → Microphone)', 'err'); }
+        const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find((t) => window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+        recorder = new MediaRecorder(streamRef, type ? { mimeType: type } : undefined); chunks = [];
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+        recorder.onstop = async () => {
+          streamRef.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(chunks, { type: recorder.mimeType || type || 'audio/mp4' });
+          if (blob.size < 1500) { st.textContent = 'কিছু শোনা যায়নি — আবার চাপ দিয়ে বলুন'; return; }
+          st.textContent = 'বুঝছে…';
+          try {
+            const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+            const out = await post('/api/expense/voice-audio', { dataUrl });
+            if (out.text) T.value = (T.value ? T.value.trim() + ' ' : '') + out.text;
+            setItems(out.items || [], ' (AI)'); st.textContent = 'আবার বলতে চাপ দিন';
+          } catch (err) { errToast(err); st.textContent = 'চাপ দিয়ে বলুন'; }
+        };
+        recorder.start(); listening = true; mic.classList.add('on'); st.textContent = 'রেকর্ড হচ্ছে… শেষ হলে আবার চাপুন';
+        setTimeout(() => { if (recorder && recorder.state === 'recording') { listening = false; mic.classList.remove('on'); recorder.stop(); } }, 90000);
+      };
       if (SR) {
         mic.onclick = () => {
           if (listening) return stop();
           rec = new SR(); rec.lang = 'bn-BD'; rec.continuous = true; rec.interimResults = true;
           const base = T.value ? T.value.trim() + ' ' : '';
           rec.onresult = (e) => { if (!root.isConnected) return stop(); let fin = ''; let tmp = ''; for (let i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' '; else tmp += e.results[i][0].transcript; } T.value = (base + fin + tmp).trim(); };
-          rec.onerror = (e) => { stop(); if (e.error === 'not-allowed') toast('মাইকের অনুমতি দিন', 'err'); };
+          rec.onerror = (e) => {
+            stop();
+            if (canRec && ['not-allowed', 'service-not-allowed', 'network', 'audio-capture', 'language-not-supported'].includes(e.error)) { toast('রেকর্ড করে AI দিয়ে বোঝার চেষ্টা করছি', ''); startRec(); return; }
+            if (e.error === 'not-allowed') toast('মাইকের অনুমতি দিন', 'err');
+          };
           rec.onend = () => { if (listening) stop(); };
-          rec.start(); listening = true; mic.classList.add('on'); st.textContent = 'শুনছি… শেষ হলে আবার চাপুন';
+          try { rec.start(); } catch { if (canRec) return startRec(); return; }
+          listening = true; mic.classList.add('on'); st.textContent = 'শুনছি… শেষ হলে আবার চাপুন';
+        };
+      } else if (canRec) {
+        mic.onclick = () => {
+          if (listening && recorder) { listening = false; mic.classList.remove('on'); recorder.stop(); return; }
+          startRec();
         };
       }
       root.querySelector('#vParse').onclick = (ev) => withBusy(ev.target, async () => {
         stop(); const text = T.value.trim(); if (!text) return toast('কিছু বলুন বা লিখুন', 'err');
         let out = null;
         if (m.ai) out = await post('/api/expense/voice', { text }).catch(() => null);
-        const got = out && out.ai ? out.items : parseVoice(text, m);
-        got.forEach((x) => { if (!x.categoryId) x.categoryId = (m.categories.find((c) => c.name === 'Other Expense') || m.categories[0] || {})._id; if (x.type === 'salary' && !m.ceo) x.type = 'expense'; });
-        items = items.filter((x) => x.done).concat(got);
-        root.querySelector('#vInfo').textContent = got.length ? `${got.length}টা পাওয়া গেল${out && out.ai ? ' (AI)' : ''} — মিলিয়ে নিন` : 'কিছু বোঝা যায়নি — টাকার অংকসহ আবার বলুন';
-        draw();
+        setItems(out && out.ai ? out.items : parseVoice(text, m), out && out.ai ? ' (AI)' : '');
       });
       const box = root.querySelector('#vItems');
       box.addEventListener('input', (e) => { const c = e.target.closest('.vcard'); const k = e.target.dataset.k; if (!c || !k) return; items[Number(c.dataset.i)][k] = e.target.value; });
@@ -638,7 +675,7 @@ function voiceEntry(m) {
         draw(); toast(`${ok}টা জমা হলো${bad ? ` · ${bad}টায় সমস্যা` : ''}`, bad ? 'err' : 'ok');
         if (!bad) { close(); refresh(); }
       });
-      const _close = root.close; root.close = () => { stop(); _close(); };
+      const _close = root.close; root.close = () => { stop(); if (recorder && recorder.state === 'recording') recorder.stop(); _close(); };
     },
   });
 }
