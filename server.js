@@ -83,7 +83,7 @@ async function handleApi(req, res, url) {
   const pathname = url.pathname;
   const isHttps = req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === '1';
   const ctx = {
-    query: Object.fromEntries(url.searchParams), params: {}, body: {}, uploadDir: UPLOAD_DIR, user: null,
+    query: Object.fromEntries(url.searchParams), params: {}, body: {}, uploadDir: UPLOAD_DIR, user: null, headers: req.headers,
     origin: process.env.PUBLIC_URL || `${(req.headers['x-forwarded-proto'] || 'http').split(',')[0]}://${req.headers['x-forwarded-host'] || req.headers.host}`,
     setCookie(token) {
       res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${auth.TOKEN_HOURS * 3600}${isHttps ? '; Secure' : ''}`);

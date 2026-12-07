@@ -1081,3 +1081,24 @@ td.row-acts { width: 44px; text-align: right; }
 @media screen and (max-width: 1350px) { .xcards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media screen and (max-width: 960px) { .xcards { grid-template-columns: 1fr 1fr; } }
 .xcards .xrange span { display: none; } .xcards .xrange input { flex: 1 1 0; font-size: .74em; }
+.xscan { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 14px; background: var(--accent-soft); cursor: pointer; }
+.xscan .ico { color: var(--accent); width: 22px; height: 22px; flex: none; }
+.xscan span { display: flex; flex-direction: column; gap: 2px; }
+.xscan small { color: var(--muted); font-size: .78em; }
+.xscan.busy { opacity: .7; pointer-events: none; }
+.xdrop { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 22px; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 16px; background: var(--accent-soft); cursor: pointer; }
+.xdrop .ico { color: var(--accent); width: 26px; height: 26px; }
+.xdrop small { color: var(--muted); max-width: 560px; }
+.xthumb { width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); cursor: zoom-in; }
+.xbulk input, .xbulk select { min-width: 0; width: 100%; font-size: .85em; }
+.xbulk tr.off td { opacity: .5; }
+.xbulk td:first-child, .xbulk td:nth-child(2) { opacity: 1 !important; }
+.xmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.xskip { max-height: 260px; overflow: auto; font-size: .85em; color: var(--muted); }
+.xchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.xchip-x { border: 0; background: none; cursor: pointer; color: var(--bad); font-weight: 800; padding: 0 2px; }
+.xlock { text-align: center; padding: 40px 20px; display: grid; gap: 10px; justify-items: center; }
+.xlock-ico { font-size: 2.4em; }
+.xlock p { color: var(--muted); max-width: 420px; margin: 0; }
+.xtrend { height: 130px; }
+.xtrend-x { display: flex; justify-content: space-between; font-size: .78em; color: var(--muted); margin-top: 6px; }
