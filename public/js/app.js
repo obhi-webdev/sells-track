@@ -141,16 +141,19 @@ function shell() {
   </div>
   <nav class="bottom-nav no-print">${bottom.map(([h, ic, lbl]) => `<a href="${h.startsWith('_') ? '#' : '#/' + h}" ${h === '_new' ? 'class="fab" data-act="newSale"' : h === '_more' ? 'data-act="menu"' : `data-nav="${h}"`}>${icon(ic)}<span>${lbl}</span></a>`).join('')}</nav>`;
   const root = document.getElementById('root');
-  bind(root, {
+  // Bind the shell's click handlers ONCE. The shell is rebuilt after full-screen pages (invoice view);
+  // binding again stacked a second listener, so the bell opened and closed on one tap and "নতুন সেল" opened twice.
+  if (!root._shellBound) { root._shellBound = true; bind(root, {
     logout: async () => { await post('/api/auth/logout'); S.user = null; shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
     newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
-    alerts: () => document.getElementById('alertMenu').classList.toggle('hide'),
-  });
+    alerts: () => { const m = document.getElementById('alertMenu'); m.classList.toggle('hide'); if (!m.classList.contains('hide')) loadAlerts(); },
+  }); }
   document.getElementById('monthPick').onchange = (e) => { if (!e.target.value) return; S.month = e.target.value; localStorage.setItem('mst.month', S.month); render(); };
   const tp = document.getElementById('teamPick');
   if (tp) tp.onchange = (e) => { S.team = e.target.value; render(); };
-  document.addEventListener('click', (e) => { if (!e.target.closest('.rel')) { const m = document.getElementById('alertMenu'); if (m) m.classList.add('hide'); } });
+  wireBottomNav();
+  if (!document._alertsOutside) { document._alertsOutside = true; document.addEventListener('click', (e) => { if (!e.target.closest('.rel')) { const m = document.getElementById('alertMenu'); if (m) m.classList.add('hide'); } }); }
   shellMounted = true;
 }
 function toggleSidebar(force) {
@@ -164,6 +167,30 @@ function toggleSidebar(force) {
   if (!open && scrim) scrim.remove();
 }
 
+// ---- Tab bar: a soft water drop appears under the finger while touching (slide across to switch), then fades ----
+function moveNavDrop() { /* active tab is shown by colour only; the drop is touch feedback */ }
+function wireBottomNav() {
+  const nav = document.querySelector('.bottom-nav'); if (!nav || nav._wired) return; nav._wired = true;
+  const items = () => [...nav.querySelectorAll('a')];
+  nav.style.setProperty('--n', items().length);
+  const at = (x) => { const r = nav.getBoundingClientRect(); const n = items().length; return Math.max(0, Math.min(n - 1, Math.floor(((x - r.left) / r.width) * n))); };
+  let drag = null;
+  const show = (i) => { const a = items()[i]; nav.style.setProperty('--i', i); nav.classList.toggle('touching', !!a && !a.classList.contains('fab')); };
+  nav.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, i: at(e.clientX), moved: false }; show(drag.i); });
+  nav.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerType === 'mouse') return;
+    if (!drag.moved && Math.abs(e.clientX - drag.x) < 12) return;
+    drag.moved = true; const i = at(e.clientX); if (i !== drag.i) { drag.i = i; show(i); }
+  });
+  const end = () => {
+    if (!drag) return; const d = drag; drag = null;
+    setTimeout(() => nav.classList.remove('touching'), 180);
+    if (d.moved) { const a = items()[d.i]; if (a && !a.classList.contains('fab') && !a.dataset.act) a.click(); }
+  };
+  nav.addEventListener('pointerup', end); nav.addEventListener('pointercancel', () => { drag = null; nav.classList.remove('touching'); });
+  nav.addEventListener('pointerleave', () => { if (drag && !drag.moved) { drag = null; nav.classList.remove('touching'); } });
+}
+
 async function loadAlerts() {
   try {
     const list = await get('/api/alerts');
@@ -175,7 +202,8 @@ async function loadAlerts() {
     const cls = { warn: 'warn', danger: 'bad', info: 'info', success: 'good' };
     menu.innerHTML = list.length ? list.map((a) => `<a class="item" href="${a.link}"><span class="dot" style="margin-top:7px;background:var(--${cls[a.type] || 'info'})"></span><span>${esc(a.text)}</span></a>`).join('')
       : '<div class="item muted">সব ঠিক আছে — নতুন কিছু নেই ✓</div>';
-    menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => menu.classList.add('hide')));
+    // Same page as now → hashchange won't fire, so re-render by hand (it looked like the tap did nothing).
+    menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', (e) => { menu.classList.add('hide'); if (a.getAttribute('href') === location.hash) { e.preventDefault(); render(); } }));
     const tk = list.find((a) => a.link === '#/tasks');
     const counts = { approvals: list.filter((a) => a.link === '#/approvals').length, payments: list.filter((a) => a.link.startsWith('#/payments')).length, tasks: tk ? Number((tk.text.match(/\d+/) || [0])[0]) : 0 };
     document.querySelectorAll('[data-badge]').forEach((b) => { const c = counts[b.dataset.badge]; b.textContent = c; b.classList.toggle('hide', !c); });
@@ -203,6 +231,8 @@ export async function render() {
   if (!shellMounted || !document.getElementById('view')) shell();
   document.getElementById('pageTitle').textContent = `${def.title} · ${monthName(S.month)}`;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
+  moveNavDrop();
+  { const am = document.getElementById('alertMenu'); if (am) am.classList.add('hide'); }
   const mp = document.getElementById('monthPick'); if (mp && mp.value !== S.month) mp.value = S.month;
   toggleSidebar(false);
   const view = document.getElementById('view');
@@ -226,6 +256,8 @@ export async function render() {
 }
 
 window.addEventListener('hashchange', render);
+// New notifications show up without a reload (every 60s while the tab is open and visible).
+setInterval(() => { if (S.user && !document.hidden && document.getElementById('alertBadge')) loadAlerts(); }, 60000);
 window.addEventListener('mst:refresh', () => { refreshLeaderboard(); render(); });
 initI18n();
 render().catch((e) => { console.error(e); toast(e.message, 'err'); });

@@ -5,10 +5,11 @@ import { applyPrefs } from './settings.js';
 
 const kpi = (label, value, foot = '', cls = '', ic = '') => `<div class="card kpi ${cls}"><div class="label">${ic ? icon(ic, 'ico') : ''}${label}</div><div class="value">${value}</div>${foot ? `<div class="foot">${foot}</div>` : ''}</div>`;
 
-function widgetShell(id, title, body, sub = '', span = '') {
+function widgetShell(id, title, body, sub = '', span = '', extra = '') {
   return `<div class="card widget ${span}" data-w="${id}">
     <div class="card-head"><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div>
-    <div class="widget-tools"><button class="btn sm icon" data-act="wUp" data-id="${id}" title="উপরে">${icon('arrowUp')}</button><button class="btn sm icon" data-act="wDown" data-id="${id}" title="নিচে">${icon('arrowDown')}</button><button class="btn sm icon" data-act="wToggle" data-id="${id}" title="দেখান/লুকান">${icon('eye')}</button></div></div>
+    ${extra ? `<div class="row nowrap widget-extra">${extra}</div>` : ''}
+    <div class="widget-tools"><span class="w-grip" title="ধরে টেনে সরান">${icon('grip')}</span><button class="btn sm icon" data-act="wUp" data-id="${id}" title="উপরে">${icon('arrowUp')}</button><button class="btn sm icon" data-act="wDown" data-id="${id}" title="নিচে">${icon('arrowDown')}</button><button class="btn sm icon" data-act="wToggle" data-id="${id}" title="দেখান/লুকান">${icon('eye')}</button></div></div>
     ${body}</div>`;
 }
 
@@ -28,20 +29,101 @@ async function savePrefsFromDom(root) {
   await put('/api/me/prefs', prefs);
 }
 const customizeHandlers = {
-  customize: (el) => { const root = el.closest('#view') || document; const g = root.querySelector('#wgrid'); g.classList.toggle('customizing'); el.classList.toggle('primary'); if (!g.classList.contains('customizing')) savePrefsFromDom(g); },
+  customize: (el) => {
+    const root = el.closest('#view') || document; const g = root.querySelector('#wgrid');
+    const on = g.classList.toggle('customizing'); el.classList.toggle('primary', on);
+    el.lastChild.textContent = on ? ' সাজানো শেষ' : ' সাজান';
+    g.querySelectorAll('[data-w]').forEach((w) => { w.draggable = on; });
+    if (on) dragSort(g); else savePrefsFromDom(g);
+  },
   wUp: (el) => { const w = el.closest('[data-w]'); if (w.previousElementSibling) w.parentNode.insertBefore(w, w.previousElementSibling); },
   wDown: (el) => { const w = el.closest('[data-w]'); if (w.nextElementSibling) w.parentNode.insertBefore(w.nextElementSibling, w); },
   wToggle: (el) => el.closest('[data-w]').classList.toggle('off'),
   wReset: async (el) => { S.user.prefs = { ...(S.user.prefs || {}), cards: [] }; await put('/api/me/prefs', S.user.prefs); window.dispatchEvent(new Event('mst:refresh')); },
 };
 
+// Drag a widget card to a new place while "সাজান" is on (desktop). Phones use the ↑ ↓ buttons.
+function dragSort(g) {
+  if (g._drag) return; g._drag = true;
+  let src = null;
+  g.addEventListener('dragstart', (e) => { const w = e.target.closest('[data-w]'); if (!w || !g.classList.contains('customizing')) return; src = w; w.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', w.dataset.w); } catch { /* old browsers */ } });
+  g.addEventListener('dragend', () => { if (src) src.classList.remove('dragging'); src = null; g.querySelectorAll('.drop-to').forEach((x) => x.classList.remove('drop-to')); });
+  g.addEventListener('dragover', (e) => {
+    if (!src) return; e.preventDefault();
+    const over = e.target.closest('[data-w]'); if (!over || over === src) return;
+    const r = over.getBoundingClientRect();
+    const after = (e.clientY - r.top) > r.height / 2 || (e.clientX - r.left) > r.width * 0.66;
+    over.parentNode.insertBefore(src, after ? over.nextSibling : over);
+  });
+  g.addEventListener('drop', (e) => { if (src) e.preventDefault(); });
+}
+
+// Money that office visitors shouldn't see: hidden until the CEO taps the eye.
+const secret = (v) => (S.showMoney ? tk(v) : '<span class="masked" title="দেখতে চোখে চাপুন">৳ ••••••</span>');
+const eyeBtn = () => `<button class="btn sm icon eye-btn ${S.showMoney ? 'on' : ''}" data-act="money" title="${S.showMoney ? 'লুকান' : 'দেখুন'}">${icon(S.showMoney ? 'eye' : 'eyeOff')}</button>`;
+const moneyHandler = { money: () => { S.showMoney = !S.showMoney; window.dispatchEvent(new Event('mst:refresh')); } };
+
+// ---------- Company target (everyone sees; CEO sets) ----------
+const lakh = (v) => { v = Number(v) || 0; if (v >= 1e7) return `৳${+(v / 1e7).toFixed(2)} কোটি`; if (v >= 1e5) return `৳${+(v / 1e5).toFixed(1)} লাখ`; return tk(v); };
+function companyBar(c) {
+  if (!c || !(c.target > 0)) return isCeo() ? `<div class="ctarget empty"><span>কোম্পানির মাসিক টার্গেট সেট করা হয়নি</span><button type="button" class="btn sm" data-act="companyTarget">${icon('target')} টার্গেট দিন</button></div>` : '';
+  const p = Math.max(0, c.pct || 0);
+  const live = c.elapsed < c.days;
+  const expect = live ? Math.round((c.elapsed / c.days) * 100) : 100;
+  const gap = Math.round(p - expect);
+  const daysLeft = Math.max(0, c.days - c.elapsed);
+  const perDay = daysLeft > 0 ? c.left / daysLeft : 0;
+  const R = 30; const C = 2 * Math.PI * R;
+  const status = p >= 100 ? ['done', 'টার্গেট পূরণ 🎉'] : !live ? ['behind', 'মাস শেষ'] : gap >= 0 ? ['ahead', `গতির চেয়ে ${gap}% এগিয়ে`] : ['behind', `গতির চেয়ে ${-gap}% পিছিয়ে`];
+  return `<div class="ctarget" data-ct style="--p:${Math.min(100, p)};--e:${Math.min(100, expect)}">
+    <div class="ct-ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="${R}" class="ct-track"/><circle cx="36" cy="36" r="${R}" class="ct-fill" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.min(100, p) / 100)).toFixed(1)}"/></svg><b class="num" data-count="${p}">0%</b></div>
+    <div class="ct-body">
+      <div class="ct-top"><span class="ct-label">কোম্পানির টার্গেট · ${monthName(S.month)}</span><span class="ct-chip ${status[0]}">${status[1]}</span>
+        ${isCeo() ? `<button type="button" class="ct-edit" data-act="companyTarget" title="টার্গেট বদলান">${icon('edit')}</button>` : ''}</div>
+      <div class="ct-nums"><b class="num">${lakh(c.achieved)}</b><span>/ ${lakh(c.target)}</span></div>
+      <div class="ct-bar"><i></i>${live ? `<span class="ct-mark" title="আজ পর্যন্ত যতটা হওয়া উচিত (${expect}%)"></span>` : ''}</div>
+      <div class="ct-foot"><span>বাকি <b class="num">${lakh(c.left)}</b></span>${live && c.left > 0 ? `<span>${daysLeft} দিনে · দিনে দরকার <b class="num">${lakh(perDay)}</b></span>` : ''}</div>
+    </div></div>`;
+}
+// Ring + bar fill and the % counting up, once the dashboard is on screen.
+function animateCompany(root) {
+  const box = root.querySelector('[data-ct]'); if (!box) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    box.classList.add('go');
+    const f = box.querySelector('.ct-fill'); if (f) f.style.strokeDashoffset = f.dataset.off;
+    const n = box.querySelector('[data-count]'); const end = Number(n.dataset.count) || 0; const t0 = performance.now();
+    const step = (t) => { const k = Math.min(1, (t - t0) / 900); const e = 1 - Math.pow(1 - k, 3); n.textContent = `${Math.round(end * e)}%`; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }));
+}
+function companyTargetModal(c) {
+  modal({
+    title: `কোম্পানির টার্গেট — ${monthName(S.month)}`,
+    body: `<form id="ctf" class="stack"><label class="field">এই মাসে সব টিম মিলিয়ে টার্গেট (৳)<input name="target" type="number" min="0" step="1000" value="${c && c.custom ? c.target : ''}" placeholder="যেমন 6000000 (৬০ লাখ)"></label>
+      <p class="small muted">খালি বা ০ রাখলে টিমগুলোর টার্গেটের যোগফল ধরা হবে${c && c.teamSum ? ` (এখন ${tk(c.teamSum)})` : ''}। সবাই ড্যাশবোর্ডের উপরে কত % হলো আর কত বাকি দেখতে পাবে।</p></form>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
+    onMount: (m, close) => { m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
+      try { await put('/api/company-target', { month: S.month, target: m.querySelector('[name=target]').value }); toast('টার্গেট সেভ হয়েছে', 'ok'); close(); window.dispatchEvent(new Event('mst:refresh')); } catch (err) { errToast(err); }
+    }); },
+  });
+}
+
 // ---------- Income for a period (today / yesterday / last N days / custom) ----------
 const RANGES = [['today', 'আজ'], ['yesterday', 'গতকাল'], ['5d', 'শেষ ৫ দিন'], ['7d', 'শেষ ৭ দিন'], ['30d', 'শেষ ৩০ দিন'], ['month', 'এই মাস'], ['custom', 'নিজে বাছাই']];
 const RANGE_TITLE = { today: 'আজকের ইনকাম', yesterday: 'গতকালের ইনকাম', '5d': 'শেষ ৫ দিনের ইনকাম', '7d': 'শেষ ৭ দিনের ইনকাম', '30d': 'শেষ ৩০ দিনের ইনকাম', month: 'এই মাসের ইনকাম', custom: 'বাছাই করা সময়ের ইনকাম' };
-const periodShell = () => `<section class="period" id="period">
+const periodShell = (company) => `<section class="period" id="period">${companyBar(company)}
   <div class="period-head"><div class="period-tabs" role="tablist">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
   <div class="period-custom hide"><input type="date" id="pFrom"><span>→</span><input type="date" id="pTo"><button type="button" class="btn sm" id="pGo">দেখুন</button></div></div>
   <div id="periodBody" class="period-body"><div class="period-skel"></div></div></section>`;
+// Today / yesterday: no day-by-day chart, so show the money that came in instead.
+function todayPanel(p) {
+  const list = p.payments || [];
+  const head = `<div class="pt-head"><span>${p.days > 1 ? 'পেমেন্ট এসেছে' : (p.from === S.today ? 'আজ যে পেমেন্ট এসেছে' : 'যে পেমেন্ট এসেছিল')}</span>${p.pending ? `<em>ভেরিফাই বাকি ${tk(p.pending)}</em>` : ''}</div>`;
+  if (!list.length) return `<div class="period-today">${head}<div class="pt-empty">এখনো কোনো পেমেন্ট আসেনি</div></div>`;
+  return `<div class="period-today">${head}
+    ${list.map((x) => `<div class="pt-row" data-act="openSale" data-id="${x.saleId}"><span class="pt-ok ${x.verified ? 'v' : ''}" title="${x.verified ? 'ভেরিফাইড' : 'ভেরিফাই বাকি'}">${x.verified ? '✓' : '•'}</span><span class="pt-name">${esc(x.client || '—')}<small>${esc(x.method || '')}</small></span><b class="num">${tk(x.amount)}</b></div>`).join('')}
+    ${p.byMethod && p.byMethod.length > 1 ? `<div class="pt-methods">${p.byMethod.slice(0, 4).map((m) => `<span>${esc(m.method)} <b class="num">${tk(m.amount)}</b></span>`).join('')}</div>` : ''}</div>`;
+}
 async function loadPeriod(root, teamId) {
   const box = root.querySelector('#period'); if (!box) return;
   let range = localStorage.getItem('mst.range') || 'today';
@@ -64,9 +146,9 @@ async function loadPeriod(root, teamId) {
           <div><span>টাকা পাওয়া গেছে</span><b class="num">${tk(p.collected)}</b></div>
           <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div>
           <div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>
-          ${p.profit != null ? `<div><span>Raw profit</span><b class="num">${tk(p.profit)}</b></div>` : ''}
+          ${p.profit != null ? `<div class="secret-tile"><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}
         </div>
-        ${spark ? `<div class="period-spark">${spark}</div>` : ''}
+        ${spark ? `<div class="period-spark">${spark}</div>` : todayPanel(p)}
         ${p.byTeam && p.byTeam.length ? `<div class="period-teams">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name)} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}`;
       const { wireCharts } = await import('../charts.js'); wireCharts(body);
     } catch (e) { body.innerHTML = `<div class="period-main">${esc(e.message)}</div>`; }
@@ -78,37 +160,64 @@ async function loadPeriod(root, teamId) {
   draw();
 }
 
-// ---------- CEO profit tiers ----------
-const BASIS = { sales: 'মোট সেলসের', gross: 'Gross profit-এর', net: 'Net profit-এর' };
-function profitTiersHtml(s) {
+// ---------- CEO profit steps (hidden behind the eye) ----------
+function profitWidget(s) {
   if (!isCeo() || s.grossProfit == null) return '';
-  const tile = (cls, label, val, foot) => `<div class="tier ${cls}"><span>${label}</span><b class="num">${val}</b><small>${foot}</small></div>`;
-  return `<section class="tiers card">
-    <div class="card-head"><div><h2>${icon('shield', 'ico')} প্রফিট হিসাব — শুধু CEO</h2><div class="sub">সেলস থেকে ধাপে ধাপে আপনার হাতে কত থাকে</div></div><button class="btn sm" data-act="profitSetup">${icon('gear')} সেটআপ</button></div>
-    <div class="tier-row">
-      ${tile('', 'মোট সেলস', tk(s.net), `${s.salesCount}টা সেল`)}
-      ${tile('t-gross', 'Gross profit (র প্রফিট)', tk(s.grossProfit), `মার্জিন ${pct(s.margin, 1)} · সেল − সরাসরি খরচ`)}
-      ${tile('t-opex', 'অপারেটিং খরচ', tk(s.opex), s.opex ? 'বেতন, ভাড়া, বিল ইত্যাদি' : 'সেটআপে বসান')}
-      ${tile('t-net', 'Net profit', tk(s.netProfit), `নেট মার্জিন ${pct(s.netMargin, 1)}`)}
-      ${tile('t-founder', `ফাউন্ডার টেক-হোম (${s.founderPct}%)`, tk(s.founderAmount), `${BASIS[s.founderBasis] || ''} ${s.founderPct}%`)}
-    </div></section>`;
+  const tile = (cls, label, val, foot) => `<div class="tier ${cls}"><span>${esc(label)}</span><b class="num">${val}</b><small>${foot}</small></div>`;
+  const steps = s.steps || [];
+  const tiles = [
+    tile('', 'মোট সেলস', tk(s.net), `${s.salesCount}টা সেল`),
+    tile('t-gross', 'Gross profit', secret(s.grossProfit), S.showMoney ? `মার্জিন ${pct(s.margin, 1)} · সেল − সরাসরি খরচ` : 'সেল − সরাসরি খরচ'),
+    ...steps.map((x) => (x.kind === 'total'
+      ? tile('t-net', x.label, secret(x.amount), S.showMoney && s.net > 0 ? `সেলের ${pct((x.amount / s.net) * 100, 1)}` : 'এই ধাপ পর্যন্ত যা থাকে')
+      : tile('t-opex', x.label, S.showMoney ? '− ' + tk(x.amount) : secret(x.amount), `${x.mode === 'pct' ? `${x.value}% · ` : ''}${S.showMoney ? `বাকি থাকে ${tk(x.balance)}` : 'বাদ যায়'}`))),
+  ];
+  if (!steps.length || steps[steps.length - 1].kind !== 'total') tiles.push(tile('t-final', 'শেষে থাকে', secret(s.finalProfit), 'সব ধাপের পরে'));
+  const body = `<div class="tier-row" style="--n:${Math.min(tiles.length, 7)}">${tiles.join('')}</div>
+    ${S.showMoney ? '' : '<div class="tier-hint">চোখের বাটনে চাপলে টাকার অংক দেখা যাবে · অফিসের স্ক্রিনে এমনিতে লুকানো থাকে</div>'}`;
+  return widgetShell('profit', `${icon('shield', 'ico')} প্রফিট হিসাব — শুধু CEO`, body, 'সেলস থেকে ধাপে ধাপে কত থাকে', 'span2 tiers',
+    `${eyeBtn()}<button class="btn sm" data-act="profitSetup">${icon('gear')} ধাপ সাজান</button>`);
 }
 async function openProfitSetup() {
   const cur = await get('/api/profit-setup' + qs({ month: S.month }));
+  let steps = cur.steps.map((x) => ({ ...x }));
+  const rowHtml = (x, i) => `<div class="pstep" draggable="true" data-i="${i}">
+    <span class="ps-grip" title="ধরে টেনে আগে-পিছে নিন">⋮⋮</span>
+    <input class="ps-label" data-k="label" value="${esc(x.label)}" placeholder="নাম, যেমন অফিস সেভিংস">
+    <select data-k="kind"><option value="deduct" ${x.kind === 'deduct' ? 'selected' : ''}>বাদ যাবে (−)</option><option value="total" ${x.kind === 'total' ? 'selected' : ''}>এখানে মোট দেখাবে (=)</option></select>
+    <span class="ps-val ${x.kind === 'total' ? 'hide' : ''}"><select data-k="mode"><option value="amount" ${x.mode === 'amount' ? 'selected' : ''}>৳ টাকা</option><option value="pct" ${x.mode === 'pct' ? 'selected' : ''}>% বাকির</option></select><input type="number" min="0" data-k="value" value="${x.value || ''}" placeholder="${x.mode === 'pct' ? '%' : '৳'}"></span>
+    <span class="ps-mv"><button type="button" class="btn sm icon" data-mv="-1" title="উপরে">${icon('arrowUp')}</button><button type="button" class="btn sm icon" data-mv="1" title="নিচে">${icon('arrowDown')}</button><button type="button" class="btn sm icon danger" data-del title="মুছুন">${icon('trash')}</button></span></div>`;
   modal({
-    title: `প্রফিট সেটআপ — ${monthName(S.month)}`,
-    body: `<form id="pfs" class="stack">
-      <p class="small muted">প্রতি মাসে আলাদা করে বসানো যায়। কোনো মাসে প্রফিট বেশি হলে % বাড়ান, কম হলে কমান।</p>
-      <div class="form-grid">
-        <label class="field">ফাউন্ডার টেক-হোম (%)<input name="founderPct" type="number" step="0.1" min="0" max="100" value="${cur.founderPct}"></label>
-        <label class="field">কিসের উপর %<select name="founderBasis">${Object.entries({ sales: 'মোট সেলসের উপর', gross: 'Gross profit-এর উপর', net: 'Net profit-এর উপর' }).map(([k, l]) => `<option value="${k}" ${cur.founderBasis === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field full">এই মাসের অপারেটিং খরচ (৳) <span class="hint">বেতন, অফিস ভাড়া, বিল — Net profit বের করতে</span><input name="opex" type="number" min="0" value="${cur.opex || ''}"></label>
-      </div>
-      <label class="row small"><input type="checkbox" name="makeDefault"> এই % পরের মাসগুলোর জন্যও ডিফল্ট হবে</label></form>`,
+    title: `প্রফিটের ধাপ — ${monthName(S.month)}`, wide: true,
+    body: `<div class="stack">
+      <p class="small muted">Gross profit (সেল − সরাসরি খরচ) থেকে শুরু করে ধাপে ধাপে কত বাদ যায়, আর কোথায় কত থাকে। যেমন: অপারেটিং খরচ → অফিস সেভিংস → <b>Net profit</b> → CEO-র ভাগ। "% বাকির" মানে ঐ ধাপে যত টাকা বাকি আছে তার %।</p>
+      <div class="pstep-start"><b>শুরু:</b> Gross profit</div>
+      <div id="psList" class="pstep-list"></div>
+      <div class="row"><button type="button" class="btn sm" data-add="deduct">${icon('plus')} খরচ / ভাগ যোগ</button><button type="button" class="btn sm" data-add="total">${icon('plus')} মোট (=) যোগ</button></div>
+      <label class="row small"><input type="checkbox" id="psDefault" checked> পরের মাসগুলোতেও এই ধাপগুলো থাকবে</label></div>`,
     foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
-    onMount: (m, close) => { m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
-      try { const f = m.querySelector('#pfs'); await put('/api/profit-setup', { month: S.month, ...formData(f), makeDefault: f.makeDefault.checked }); toast('সেভ হয়েছে', 'ok'); close(); window.dispatchEvent(new Event('mst:refresh')); } catch (err) { errToast(err); }
-    }); },
+    onMount: (m, close) => {
+      const list = m.querySelector('#psList');
+      const draw = () => { list.innerHTML = steps.map(rowHtml).join('') || '<div class="empty small">কোনো ধাপ নেই — নিচ থেকে যোগ করুন</div>'; };
+      const idx = (el) => Number(el.closest('.pstep').dataset.i);
+      list.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; const x = steps[idx(e.target)]; x[k] = k === 'value' ? Number(e.target.value) || 0 : e.target.value; });
+      list.addEventListener('change', (e) => { if (e.target.dataset.k === 'kind' || e.target.dataset.k === 'mode') draw(); });
+      list.addEventListener('click', (e) => {
+        const mv = e.target.closest('[data-mv]'); const del = e.target.closest('[data-del]');
+        if (mv) { const i = idx(mv); const j = i + Number(mv.dataset.mv); if (j >= 0 && j < steps.length) { [steps[i], steps[j]] = [steps[j], steps[i]]; draw(); } }
+        if (del) { steps.splice(idx(del), 1); draw(); }
+      });
+      let from = null;
+      list.addEventListener('dragstart', (e) => { const r = e.target.closest('.pstep'); if (!r) return; from = Number(r.dataset.i); r.classList.add('dragging'); try { e.dataTransfer.setData('text/plain', String(from)); } catch { /* ignore */ } });
+      list.addEventListener('dragover', (e) => { if (from != null) e.preventDefault(); });
+      list.addEventListener('drop', (e) => { e.preventDefault(); const r = e.target.closest('.pstep'); if (from == null || !r) return; const to = Number(r.dataset.i); const [x] = steps.splice(from, 1); steps.splice(to, 0, x); from = null; draw(); });
+      list.addEventListener('dragend', () => { from = null; list.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging')); });
+      m.addEventListener('click', (e) => { const a = e.target.closest('[data-add]'); if (!a) return; steps.push(a.dataset.add === 'total' ? { label: 'Net profit', kind: 'total', mode: 'amount', value: 0 } : { label: '', kind: 'deduct', mode: 'pct', value: 0 }); draw(); const ins = list.querySelectorAll('.ps-label'); if (ins.length) ins[ins.length - 1].focus(); });
+      draw();
+      m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
+        try { await put('/api/profit-setup', { month: S.month, steps, makeDefault: m.querySelector('#psDefault').checked }); toast('প্রফিটের ধাপ সেভ হয়েছে', 'ok'); close(); window.dispatchEvent(new Event('mst:refresh')); } catch (err) { errToast(err); }
+      });
+    },
   });
 }
 
@@ -163,10 +272,11 @@ async function teamDashboard(el, d) {
     recent: widgetShell('recent', 'সাম্প্রতিক সেল', recent.length ? recent.slice(0, 6).map((x) => `<div class="list-item click" data-act="openSale" data-id="${x._id}" style="cursor:pointer"><div class="grow"><b>${esc(x.client.name)}</b> ${x.isNew ? '<span class="chip accent">নতুন</span>' : ''}<div class="small muted">${dateFmt(x.date)} · ${esc(x.items.map((i) => i.name).join(', '))}</div></div><div class="right"><b class="num">${tk(x.total)}</b><div>${x.due > 0 ? `<span class="chip warn">বাকি ${tk(x.due)}</span>` : bandChip(x.band)}</div></div></div>`).join('') + '<a class="btn sm" style="margin-top:10px" href="#/sales">সব সেল দেখুন</a>' : `<div class="empty"><div class="big">🧾</div>এই মাসে এখনো কোনো সেল নেই<br><button class="btn primary" style="margin-top:12px" data-act="newSaleInline">${icon('plus')} প্রথম সেল যোগ করুন</button></div>`, '', 'span2'),
   };
   if (!widgets.members) delete widgets.members;
+  if (isCeo()) widgets.profit = profitWidget(s); // CEO looking at one team
   const html = `
     <div class="page-head"><div><h1>${esc(team.name || '')}${isCeo() ? '' : ''}</h1><p>${monthName(S.month)} — এক নজরে আপনার টিম</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button></div></div>
-    ${periodShell()}
+    ${periodShell(d.company)}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)}</div>` : ''}
     <div class="grid g4" style="margin-bottom:16px">
       ${kpi('এই মাসের সেলস', tk(s.net), `${deltaHtml(s.change)} গত মাসের তুলনায়`, 'accent')}
@@ -174,15 +284,16 @@ async function teamDashboard(el, d) {
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} · মোট ${s.clients} জন ক্লায়েন্ট`)}
       ${kpi('বাকি টাকা (ডিউ)', tk(s.due), `সংগ্রহ ${tk(s.collected)} · ভেরিফাইড ${tk(s.verified)}`)}
     </div>
-    ${profitTiersHtml(s)}
     ${isCeo() ? `<div class="grid g4" style="margin-bottom:16px">${kpi('ডলার সেল', usd(s.usd))}${kpi('রিফান্ড', tk(s.refunds.amount), `${s.refunds.count}টা · রেট ${pct(s.refundRate, 1)}`)}${kpi('Return on budget', s.returnOnBudget != null ? s.returnOnBudget + 'x' : '—', 'নতুন ক্লায়েন্টের সেলস ÷ বাজেট খরচ')}</div>` : ''}
     <div class="grid g2" id="wgrid">${arrange(widgets)}</div>`;
   mount(el, html, {
     ...customizeHandlers,
+    ...moneyHandler,
     openSale: (b) => openSaleDrawer(b.dataset.id),
     profitSetup: () => openProfitSetup(),
+    companyTarget: () => companyTargetModal(d.company),
     newSaleInline: async () => { const { openSaleForm } = await import('./sales.js'); openSaleForm({ onSaved: () => window.dispatchEvent(new Event('mst:refresh')) }); },
-  }, (root) => loadPeriod(root, d.teamId));
+  }, (root) => { loadPeriod(root, d.teamId); animateCompany(root); });
 }
 
 async function agencyDashboard(el, d) {
@@ -190,23 +301,23 @@ async function agencyDashboard(el, d) {
   const teams = (d.teams || []).filter((t) => t.net > 0 || t.kind !== 'ceo');
   const svc = Object.entries(s.byService).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
   const trendSeries = [{ name: 'সেলস', values: d.trend.map((t) => t.net), color: 'var(--accent)', area: true }];
-  if (ceo) trendSeries.push({ name: 'Raw profit', values: d.trend.map((t) => t.profit), color: 'var(--good)' });
+  if (ceo && S.showMoney) trendSeries.push({ name: 'প্রফিট', values: d.trend.map((t) => t.profit), color: 'var(--good)' });
   const nvr = barChart({ stacked: true, items: d.trend.map((t) => ({ label: monthShort(t.month), parts: [{ name: 'নতুন ক্লায়েন্ট', value: t.newSales, color: 'var(--accent)' }, { name: 'পুরাতন ক্লায়েন্ট', value: t.returningSales, color: 'var(--c2)' }] })) });
   const checklist = [];
   if (ceo) {
     if (!S.vendors.length) checklist.push(['ভ্যান্ডর ও ডলার কেনার রেট যোগ করুন', '#/vendors']);
-    if (!S.services.some((x) => x.pricing === 'fixed' && x.standardCost > 0)) checklist.push(['ডিজাইন/ওয়েব সার্ভিসের স্ট্যান্ডার্ড খরচ বসান', '#/services']);
+    if (!S.services.some((x) => x.pricing === 'fixed' && (x.standardCost > 0 || x.costMode === 'pct'))) checklist.push(['ওয়েব/ডিজাইন/মেকওভার সার্ভিসের প্রফিট % বসান', '#/services']);
     if (!(s.targets || []).length) checklist.push([`${monthName(S.month)} মাসের টার্গেট ও বোনাস সেট করুন`, '#/targets']);
     if (!s.budget.usd) checklist.push(['টিমগুলোর মার্কেটিং বাজেট সেট করুন', '#/budget']);
   }
   const widgets = {
-    board: widgetShell('board', 'টিম লিডারবোর্ড', `<div class="table-wrap"><table class="t cards"><thead><tr><th>টিম</th><th class="num">সেলস</th><th class="num">পরিবর্তন</th><th class="num">টার্গেট</th><th class="num">নতুন ক্লায়েন্ট</th><th class="num">বাকি</th><th class="num">বাজেট বার্ন</th><th class="num">খরচ/ক্লায়েন্ট</th>${ceo ? '<th class="num">Raw profit</th><th class="num">মার্জিন</th>' : '<th>ব্যান্ড</th>'}</tr></thead><tbody>
+    board: widgetShell('board', 'টিম লিডারবোর্ড', `<div class="table-wrap"><table class="t cards"><thead><tr><th>টিম</th><th class="num">সেলস</th><th class="num">পরিবর্তন</th><th class="num">টার্গেট</th><th class="num">নতুন ক্লায়েন্ট</th><th class="num">বাকি</th><th class="num">বাজেট বার্ন</th><th class="num">খরচ/ক্লায়েন্ট</th>${ceo ? '<th class="num">প্রফিট</th><th class="num">মার্জিন</th>' : '<th>ব্যান্ড</th>'}</tr></thead><tbody>
       ${teams.sort((a, b) => b.net - a.net).map((t) => `<tr class="click" data-act="pickTeam" data-id="${t.teamId}"><td data-l="টিম"><span class="row nowrap"><i class="dot" style="background:${t.color}"></i><b>${esc(t.name)}</b></span></td>
         <td class="num" data-l="সেলস"><b>${tk(t.net)}</b></td><td class="num" data-l="পরিবর্তন">${deltaHtml(t.change)}</td>
         <td class="num" data-l="টার্গেট">${t.targetPct != null ? pct(t.targetPct) : '—'}</td><td class="num" data-l="নতুন ক্লায়েন্ট">${t.newClients}</td>
         <td class="num" data-l="বাকি">${t.due ? `<span style="color:var(--warn)">${tk(t.due)}</span>` : '—'}</td>
         <td class="num" data-l="বাজেট বার্ন">${t.budget.usd ? `${usd(t.budget.burned)} / ${usd(t.budget.usd)}` : '—'}</td><td class="num" data-l="খরচ/ক্লায়েন্ট">${t.costPerClient != null ? usd(t.costPerClient) : '—'}</td>
-        ${ceo ? `<td class="num" data-l="Raw profit"><b style="color:var(--good)">${tk(t.profit)}</b></td><td class="num" data-l="মার্জিন">${pct(t.margin, 1)}</td>` : `<td data-l="ব্যান্ড">${bandChip(t.band)}</td>`}</tr>`).join('')}
+        ${ceo ? `<td class="num" data-l="প্রফিট"><b style="color:var(--good)">${secret(t.profit)}</b></td><td class="num" data-l="মার্জিন">${S.showMoney ? pct(t.margin, 1) : '••'}</td>` : `<td data-l="ব্যান্ড">${bandChip(t.band)}</td>`}</tr>`).join('')}
       </tbody></table></div><div class="small muted" style="margin-top:8px">কোনো টিমে ক্লিক করলে সেই টিমের ড্যাশবোর্ড খুলবে।</div>`, '', 'span2'),
     trend: widgetShell('trend', '১২ মাসের ট্রেন্ড', lineChart({ labels: d.trend.map((t) => monthShort(t.month)), series: trendSeries }) + legend(trendSeries.map((x) => ({ name: x.name, color: x.color }))), '', 'span2'),
     month: widgetShell('month', 'এই মাসের গতি', trendBlock(d, s.daily.length)),
@@ -217,10 +328,11 @@ async function agencyDashboard(el, d) {
     reports: widgetShell('reports', 'মাসিক রিপোর্ট', d.reportsPending && d.reportsPending.length ? `<div class="small muted">এখনো সাবমিট করেনি:</div><div class="row" style="margin-top:8px">${d.reportsPending.map((n) => `<span class="chip warn">${esc(n)}</span>`).join('')}</div><a class="btn sm" style="margin-top:12px" href="#/reports">রিপোর্টিং রুম</a>` : '<div class="empty small">সব টিম রিপোর্ট সাবমিট করেছে ✓</div>'),
   };
   if (!ceo) delete widgets.vendors;
+  if (ceo) widgets.profit = profitWidget(s); // last by default — drag it anywhere with "সাজান"
   const html = `
     <div class="page-head"><div><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><p>${monthName(S.month)} — সব টিম মিলিয়ে</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button>${ceo ? `<a class="btn sm primary" href="#/print">${icon('print')} মাসিক PDF</a>` : ''}</div></div>
-    ${periodShell()}
+    ${periodShell(d.company)}
     ${checklist.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent)"><h3>শুরু করার আগে ${checklist.length}টা কাজ বাকি</h3><div class="stack" style="margin-top:10px">${checklist.map(([t, l]) => `<a href="${l}" class="row">${icon('checkCircle')} ${esc(t)}</a>`).join('')}</div></div>` : ''}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)} — টার্গেটের ${pct(d.teamOfMonth.pct)}</div>` : ''}
     <div class="grid g4" style="margin-bottom:16px">
@@ -229,7 +341,6 @@ async function agencyDashboard(el, d) {
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} এসেছে নতুনদের থেকে`)}
       ${kpi('বাকি টাকা', tk(s.due), `রিফান্ড ${tk(s.refunds.amount)} (${s.refunds.count}টা)`)}
     </div>
-    ${profitTiersHtml(s)}
     <div class="grid g4" style="margin-bottom:16px">
       ${kpi('মাস শেষের অনুমান', tk(s.pace.forecast), s.pace.elapsed < s.pace.days ? `${s.pace.elapsed}/${s.pace.days} দিনের গতিতে` : 'মাস শেষ')}
       ${kpi('ক্লায়েন্ট ধরে রাখা', s.retention != null ? pct(s.retention) : '—', 'গত মাসের ক্লায়েন্টদের মধ্যে এ মাসেও কিনেছে')}
@@ -239,7 +350,10 @@ async function agencyDashboard(el, d) {
     <div class="grid g2" id="wgrid">${arrange(widgets)}</div>`;
   mount(el, html, {
     ...customizeHandlers,
+    ...moneyHandler,
+    openSale: (b) => openSaleDrawer(b.dataset.id),
+    companyTarget: () => companyTargetModal(d.company),
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
     profitSetup: () => openProfitSetup(),
-  }, (root) => loadPeriod(root, ''));
+  }, (root) => { loadPeriod(root, ''); animateCompany(root); });
 }

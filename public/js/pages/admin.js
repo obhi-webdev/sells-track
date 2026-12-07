@@ -191,29 +191,74 @@ function unitForm(x) {
 }
 
 // ======================= SERVICES =======================
+const PRICING_OPTS = [['fixed', 'ফিক্সড দাম (ওয়েব, ডিজাইন, মেকওভার…)'], ['usd', 'ডলার × ফিক্সড রেট'], ['usd_custom', 'ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)'], ['unit', 'পরিমাণ × রেট (লাইক/ফলোয়ার/রিভিউ)']];
+const costCell = (s) => {
+  if (s.pricing !== 'fixed') return `<span class="small muted">${s.pricing === 'unit' ? 'প্যানেল রেট থেকে (ভ্যান্ডর পেজ)' : 'ভ্যান্ডর ডলার রেট থেকে'}</span>`;
+  const pct = s.costMode === 'pct';
+  return `<div class="costcell"><div class="seg sm" data-cm><button type="button" data-mode="pct" class="${pct ? 'on' : ''}">প্রফিট %</button><button type="button" data-mode="flat" class="${pct ? '' : 'on'}">ফিক্সড খরচ ৳</button></div>
+    <input type="hidden" name="costMode" value="${pct ? 'pct' : 'flat'}">
+    <div class="cc-in ${pct ? '' : 'hide'}" data-for="pct"><input name="profitPct" type="number" min="0" max="100" value="${s.profitPct != null ? s.profitPct : 70}"><span>% প্রফিট</span></div>
+    <div class="cc-in ${pct ? 'hide' : ''}" data-for="flat"><span>৳</span><input name="standardCost" type="number" min="0" value="${s.standardCost || 0}"><span>খরচ</span></div>
+    <small class="cc-eg" data-eg></small></div>`;
+};
+const egText = (tr) => {
+  const mode = tr.querySelector('[name=costMode]'); if (!mode) return;
+  const eg = tr.querySelector('[data-eg]');
+  if (mode.value === 'pct') {
+    const p = Math.max(0, Math.min(100, Number(tr.querySelector('[name=profitPct]').value) || 0));
+    eg.innerHTML = `যত টাকাতেই বিক্রি হোক, ${p}% প্রফিট · যেমন ৳5,000 → প্রফিট <b>${tk(5000 * p / 100)}</b>, খরচ ${tk(5000 * (100 - p) / 100)}`;
+  } else {
+    const c = Number(tr.querySelector('[name=standardCost]').value) || 0;
+    eg.innerHTML = `প্রতি সেলে খরচ ${tk(c)} ধরা হবে · ৳5,000 বিক্রি হলে প্রফিট <b>${tk(5000 - c)}</b>`;
+  }
+};
 export async function servicesPage(el) {
-  const html = `<div class="page-head"><div><h1>সার্ভিস ও খরচ</h1><p>ডলার সার্ভিসের খরচ ভ্যান্ডর রেট থেকে আসে। ফিক্সড সার্ভিসের (ডিজাইন, ওয়েব, কনসালটেন্সি) স্ট্যান্ডার্ড খরচ এখানে বসান — মার্জিন এটা থেকেই হিসাব হয়।</p></div>
+  const html = `<div class="page-head"><div><h1>সার্ভিস ও খরচ</h1><p>ডলার সার্ভিসের খরচ ভ্যান্ডর রেট থেকে আসে। ওয়েবসাইট, পেজ মেকওভার, ডিজাইনের মতো ফিক্সড সার্ভিসে <b>প্রফিট %</b> দিন — টিম যত টাকাতেই বিক্রি করুক, প্রফিট সেই % হিসাবে নিজে থেকে বসবে।</p></div>
     <button class="btn primary" data-act="add">${icon('plus')} নতুন সার্ভিস</button></div>
-  <div class="card"><div class="table-wrap"><table class="t cards"><thead><tr><th>সার্ভিস</th><th>ক্যাটাগরি</th><th>দামের ধরন</th><th>স্ট্যান্ডার্ড খরচ (৳)</th><th>সক্রিয়</th><th></th></tr></thead><tbody>
+  <div class="card"><div class="table-wrap"><table class="t cards svc-t"><thead><tr><th>সার্ভিস</th><th>ক্যাটাগরি</th><th>দামের ধরন</th><th>খরচ / প্রফিট</th><th>সক্রিয়</th><th></th></tr></thead><tbody>
     ${S.services.map((s) => `<tr data-svc="${s._id}"><td data-l="সার্ভিস"><input name="name" value="${esc(s.name)}"></td><td data-l="ক্যাটাগরি"><input name="category" value="${esc(s.category)}" style="max-width:140px"></td>
-      <td data-l="ধরন"><select name="pricing" style="max-width:170px"><option value="usd" ${s.pricing === 'usd' ? 'selected' : ''}>ডলার × ফিক্সড রেট</option><option value="usd_custom" ${s.pricing === 'usd_custom' ? 'selected' : ''}>ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option><option value="fixed" ${s.pricing === 'fixed' ? 'selected' : ''}>ফিক্সড দাম</option><option value="unit" ${s.pricing === 'unit' ? 'selected' : ''}>পরিমাণ × রেট (লাইক/ফলোয়ার/রিভিউ)</option></select></td>
-      <td data-l="খরচ"><input name="standardCost" type="number" value="${s.standardCost || 0}" style="max-width:120px" ${s.pricing !== 'fixed' ? `disabled title="${s.pricing === 'unit' ? 'প্যানেল রেট থেকে আসে — ভ্যান্ডর পেজে সেট করুন' : 'ভ্যান্ডর রেট থেকে আসে'}"` : ''}></td>
+      <td data-l="ধরন"><select name="pricing" style="max-width:190px">${PRICING_OPTS.map(([k, l]) => `<option value="${k}" ${s.pricing === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td data-l="খরচ / প্রফিট">${costCell(s)}</td>
       <td data-l="সক্রিয়"><input type="checkbox" name="active" ${s.active !== false ? 'checked' : ''}></td><td><button class="btn sm" data-act="save" data-id="${s._id}">সেভ</button></td></tr>`).join('')}
   </tbody></table></div></div>`;
   mount(el, html, {
     save: async (b) => {
       const tr = b.closest('tr'); const v = (n) => tr.querySelector(`[name=${n}]`);
-      await put('/api/services/' + b.dataset.id, { name: v('name').value, category: v('category').value, pricing: v('pricing').value, standardCost: v('standardCost').value, active: v('active').checked });
-      toast('সেভ হয়েছে', 'ok'); refresh();
+      const svc = S.services.find((x) => x._id === b.dataset.id) || {};
+      const body = { name: v('name').value, category: v('category').value, pricing: v('pricing').value, active: v('active').checked };
+      if (v('costMode')) {
+        Object.assign(body, { costMode: v('costMode').value, profitPct: v('profitPct').value, standardCost: v('standardCost').value });
+        const changed = body.costMode !== (svc.costMode || 'flat') || Number(body.profitPct) !== Number(svc.profitPct ?? 70) || Number(body.standardCost) !== Number(svc.standardCost || 0);
+        if (changed && body.pricing === 'fixed') body.applyPast = await confirmBox(`<b>${esc(body.name)}</b>-এর নতুন খরচ/প্রফিটের হিসাব কি আগের সেলগুলোতেও বসাবেন?<br><span class="small muted">"না" দিলে শুধু এখন থেকে নতুন সেলে বসবে।</span>`, 'হ্যাঁ, আগের সেলেও বসান');
+      }
+      const out = await put('/api/services/' + b.dataset.id, body);
+      toast(out.updated ? `সেভ হয়েছে · ${out.updated}টা আগের সেলের প্রফিট আপডেট হলো` : 'সেভ হয়েছে', 'ok'); refresh();
     },
     add: () => modal({
       title: 'নতুন সার্ভিস',
-      body: `<form id="sf" class="form-grid"><label class="field">নাম<input name="name" required></label><label class="field">ক্যাটাগরি<input name="category" list="cats"><datalist id="cats">${[...new Set(S.services.map((s) => s.category))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist></label>
-        <label class="field">দামের ধরন<select name="pricing"><option value="fixed">ফিক্সড দাম</option><option value="usd">ডলার × ফিক্সড রেট</option><option value="usd_custom">ডলার × নিজের রেট (অ্যাড অ্যাকাউন্ট)</option><option value="unit">পরিমাণ × রেট (লাইক/ফলোয়ার/রিভিউ)</option></select></label><label class="field">স্ট্যান্ডার্ড খরচ (৳)<input name="standardCost" type="number" value="0"></label></form>`,
+      body: `<form id="sf" class="form-grid"><label class="field">নাম<input name="name" required placeholder="যেমন পেজ মেকওভার"></label><label class="field">ক্যাটাগরি<input name="category" list="cats"><datalist id="cats">${[...new Set(S.services.map((s) => s.category))].map((c) => `<option>${esc(c)}</option>`).join('')}</datalist></label>
+        <label class="field">দামের ধরন<select name="pricing">${PRICING_OPTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <div class="field full" id="nsCost">${costCell({ pricing: 'fixed', costMode: 'pct', profitPct: 70 })}</div></form>`,
       foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
-      onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { await post('/api/services', formData(m.querySelector('#sf'))); close(); refresh(); } catch (e) { errToast(e); } }; },
+      onMount: (m, close) => {
+        const f = m.querySelector('#sf'); const box = m.querySelector('#nsCost');
+        wireCost(m); egText(box);
+        f.pricing.onchange = () => box.classList.toggle('hide', f.pricing.value !== 'fixed');
+        m.querySelector('[data-ok]').onclick = async () => { try { await post('/api/services', formData(f)); close(); refresh(); } catch (e) { errToast(e); } };
+      },
     }),
+  }, (root) => { wireCost(root); root.querySelectorAll('tr[data-svc]').forEach(egText); });
+}
+function wireCost(root) {
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cm] [data-mode]'); if (!b) return;
+    const cell = b.closest('.costcell');
+    cell.querySelector('[name=costMode]').value = b.dataset.mode;
+    cell.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    cell.querySelectorAll('.cc-in').forEach((x) => x.classList.toggle('hide', x.dataset.for !== b.dataset.mode));
+    egText(cell.closest('tr') || cell.parentElement);
   });
+  root.addEventListener('input', (e) => { if (e.target.closest('.costcell')) egText(e.target.closest('tr') || e.target.closest('.costcell').parentElement); });
 }
 
 // ======================= ACTIVITY =======================

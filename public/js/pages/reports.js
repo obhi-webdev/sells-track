@@ -72,7 +72,7 @@ export async function printPage(el, { query }) {
     const memberRows = indiv ? Object.entries(st.byMember).filter(([k]) => k !== '_team').map(([id, v]) => [t.members.find((m) => m._id === id), v]).filter(([m]) => m) : [];
     return `<section class="report-page">
       <div class="row between"><h2><span style="color:${t.team.color}">●</span> ${esc(t.team.name)}</h2><span class="small" style="color:#64748B">${monthName(month)}</span></div>
-      <div class="kpis">${kp('মোট সেলস', tk(st.net))}${kp('নতুন ক্লায়েন্ট', `${st.newClients} জন · ${tk(st.newClientSales)}`)}${kp('টার্গেট', tt ? pct(tt.pct) + ' of ' + tk(tt.salesTarget) : '—')}${kp('বাজেট বার্ন', st.budget.usd ? `${usd(st.budget.burned)} / ${usd(st.budget.usd)}` : '—')}${ceo ? kp('Raw profit', `${tk(st.profit)} · ${pct(st.margin, 1)}`) : kp('রিফান্ড', `${st.refunds.count} · ${tk(st.refunds.amount)}`)}</div>
+      <div class="kpis">${kp('মোট সেলস', tk(st.net))}${kp('নতুন ক্লায়েন্ট', `${st.newClients} জন · ${tk(st.newClientSales)}`)}${kp('টার্গেট', tt ? pct(tt.pct) + ' of ' + tk(tt.salesTarget) : '—')}${kp('বাজেট বার্ন', st.budget.usd ? `${usd(st.budget.burned)} / ${usd(st.budget.usd)}` : '—')}${ceo ? kp('প্রফিট', `${tk(st.profit)} · ${pct(st.margin, 1)}`) : kp('রিফান্ড', `${st.refunds.count} · ${tk(st.refunds.amount)}`)}</div>
       ${memberRows.length ? `<p class="small"><b>মেম্বার অনুযায়ী:</b> ${memberRows.map(([m, v]) => `${esc(m.name)} ${tk(v)}`).join(' · ')}</p>` : ''}
       <h3 style="margin:14px 0 6px">নতুন ক্লায়েন্ট</h3>${saleRows(newS, indiv)}
       <h3 style="margin:14px 0 6px">পুরাতন ক্লায়েন্ট</h3>${saleRows(oldS, indiv)}
@@ -91,7 +91,7 @@ export async function printPage(el, { query }) {
   <div style="max-width:1000px;margin:0 auto">
     <section class="report-page report-cover">
       <div style="display:flex;justify-content:center;margin-bottom:14px"><span class="wordmark big"><img src="/img/logo-icon.webp" alt=""><span><b>MOAS BD</b><small>Get started with your online advertising here</small></span></span></div><p style="color:#64748B">মাসিক সেলস রিপোর্ট — ${monthName(month)}${ceo ? '' : ' (টিম কপি)'}</p>
-      <div class="kpis" style="text-align:left;margin-top:26px">${kp('মোট সেলস', tk(o.net))}${kp('নতুন ক্লায়েন্ট', `${o.newClients} জন`)}${kp('নতুনদের থেকে', tk(o.newClientSales))}${kp('বাকি', tk(o.due))}${ceo ? kp('Raw profit', `${tk(o.profit)} · ${pct(o.margin, 1)}`) : kp('রিফান্ড', tk(o.refunds.amount))}</div>
+      <div class="kpis" style="text-align:left;margin-top:26px">${kp('মোট সেলস', tk(o.net))}${kp('নতুন ক্লায়েন্ট', `${o.newClients} জন`)}${kp('নতুনদের থেকে', tk(o.newClientSales))}${kp('বাকি', tk(o.due))}${ceo ? kp('প্রফিট', `${tk(o.profit)} · ${pct(o.margin, 1)}`) : kp('রিফান্ড', tk(o.refunds.amount))}</div>
       <table class="t" style="margin-top:20px;text-align:left"><thead><tr><th>টিম</th><th class="num">সেলস</th><th class="num">নতুন ক্লায়েন্ট</th><th class="num">টার্গেট</th><th class="num">বাকি</th>${ceo ? '<th class="num">Profit</th><th class="num">মার্জিন</th>' : ''}</tr></thead><tbody>
         ${r.teams.map((t) => `<tr><td>${esc(t.team.name)}</td><td class="num">${tk(t.stats.net)}</td><td class="num">${t.stats.newClients}</td><td class="num">${t.stats.teamTarget ? pct(t.stats.teamTarget.pct) : '—'}</td><td class="num">${tk(t.stats.due)}</td>${ceo ? `<td class="num">${tk(t.stats.profit)}</td><td class="num">${pct(t.stats.margin, 1)}</td>` : ''}</tr>`).join('')}
       </tbody></table>
