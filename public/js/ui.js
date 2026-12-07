@@ -91,11 +91,11 @@ export function modal({ title, body, foot = '', wide = false, drawer = false, on
   ov.innerHTML = `<div class="${drawer ? 'drawer' : 'modal' + (wide ? ' wide' : '')}" role="dialog" aria-modal="true">
     <div class="modal-head"><h2>${title}</h2><button class="btn ghost icon" data-close aria-label="বন্ধ">${icon('x')}</button></div>
     <div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ''}</div>`;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if (!document.querySelector('.overlay')) document.documentElement.classList.remove('noscroll'); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
   document.addEventListener('keydown', onKey);
-  document.body.appendChild(ov);
+  document.body.appendChild(ov); document.documentElement.classList.add('noscroll'); // page behind stays still
   const root = ov.firstElementChild;
   root.close = close;
   if (onMount) onMount(root, close);

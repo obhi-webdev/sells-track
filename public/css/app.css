@@ -1102,3 +1102,37 @@ td.row-acts { width: 44px; text-align: right; }
 .xlock p { color: var(--muted); max-width: 420px; margin: 0; }
 .xtrend { height: 130px; }
 .xtrend-x { display: flex; justify-content: space-between; font-size: .78em; color: var(--muted); margin-top: 6px; }
+
+/* voice entry */
+.vmic { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px; background: var(--accent-soft); }
+.vmic > div { display: flex; flex-direction: column; gap: 3px; }
+.vmic small { color: var(--muted); font-size: .8em; }
+.vmic-btn { width: 58px; height: 58px; flex: none; border-radius: 50%; border: 0; font-size: 24px; cursor: pointer; background: var(--accent-grad); color: #fff; box-shadow: 0 8px 20px -8px var(--accent); }
+.vmic-btn.on { animation: vpulse 1.2s infinite; background: #DC2626; }
+.vmic-btn:disabled { opacity: .4; }
+@keyframes vpulse { 0% { box-shadow: 0 0 0 0 rgba(220,38,38,.5); } 100% { box-shadow: 0 0 0 16px rgba(220,38,38,0); } }
+.vitems { display: grid; gap: 10px; }
+.vcard { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: var(--surface); }
+.vcard.done { opacity: .6; }
+.vc-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.vc-top .btn { margin-left: auto; }
+.vc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.vc-grid label { display: flex; flex-direction: column; gap: 4px; font-size: .78em; color: var(--muted); font-weight: 600; min-width: 0; }
+.vc-grid .span2 { grid-column: span 2; }
+.xids { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.xids small { width: 100%; color: var(--muted); font-size: .78em; }
+.xids button { font: inherit; font-size: .78em; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.xids button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+@media screen and (max-width: 640px) { .vc-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ---- phone: keep the screen still while filling forms ---- */
+html, body { overflow-x: clip; overscroll-behavior-x: none; }
+html.noscroll, html.noscroll body { overflow: hidden; }
+.overlay { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.modal, .modal-body { max-width: 100%; overflow-x: hidden; }
+input[type="date"], input[type="month"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+.xform, .xform .field, .xf-row2 > * { min-width: 0; }
+@media screen and (max-width: 860px) {
+  input, select, textarea, .xfilters input, .xfilters select, .xbulk input, .xbulk select, .xrange input, .xcards .xrange input, .xsal input { font-size: 16px !important; }
+  .xbulk { min-width: 0; }
+}

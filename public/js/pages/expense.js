@@ -1,7 +1,7 @@
 // Expense module — its own page, separate from sales. Employees: add + my records only.
 // CEO/Accounts: overview, all expenses (review), vendor payments, refunds, reports; CEO also salary + categories.
 import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, formData, isCeo, dateFmt, monthName } from '../ui.js';
-import { readShot, readSheet, guessColumns, cellDate, cellAmount, matchMethod, matchVendor } from './expense-scan.js';
+import { readShot, readSheet, guessColumns, cellDate, cellAmount, matchMethod, matchVendor, parseVoice } from './expense-scan.js';
 
 const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
 const ST = {
@@ -66,7 +66,7 @@ function formHtml(m, e = {}) {
     </div>
     <label class="field xk-payee">কাকে দেওয়া হলো <span class="hint">নাম</span><input name="payee" value="${esc(e.payee || '')}" placeholder="যেমন দোকান / ব্যক্তির নাম"></label>
     <label class="field">পেমেন্ট মেথড / ব্যাংক<select name="method" required><option value="">বাছাই করুন</option>${[...m.methods, ...(e.method && !m.methods.includes(e.method) ? [e.method] : [])].map((x) => `<option ${x === e.method ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-    <label class="field">ট্রানজেকশন আইডি / রেফারেন্স<input name="ref" value="${esc(e.ref || '')}" placeholder="TrxID, চেক নং …"></label>
+    <label class="field">ট্রানজেকশন আইডি / রেফারেন্স<input name="ref" value="${esc(e.ref || '')}" placeholder="TrxID, চেক নং …"><div class="xids hide"></div></label>
     <label class="field">রসিদ / স্ক্রিনশট <span class="hint">ছবি বা PDF</span>
       <div class="xfile"><input type="file" name="file" accept="image/*,application/pdf"><span class="xfile-name">${e.hasReceipt ? '✓ আগের রসিদ আছে' : ''}</span></div></label>
     <label class="field">নোট <span class="hint">ঐচ্ছিক</span><textarea name="note" rows="2">${esc(e.note || '')}</textarea></label>
@@ -89,6 +89,7 @@ function wireForm(root, m) {
   let shotData = null; // the scanned screenshot doubles as the receipt
   f.file.addEventListener('change', () => { shotData = null; f.querySelector('.xfile-name').textContent = f.file.files[0] ? f.file.files[0].name : ''; });
   const scanIn = f.querySelector('[data-scan]'); const scanBox = f.querySelector('.xscan');
+  f.querySelector('.xids').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (!b) return; e.preventDefault(); f.ref.value = b.dataset.id; f.querySelectorAll('.xids button').forEach((x) => x.classList.toggle('on', x === b)); });
   scanIn.addEventListener('change', async () => {
     const file = scanIn.files[0]; if (!file) return;
     const small = scanBox.querySelector('small'); const was = small.textContent;
@@ -96,6 +97,8 @@ function wireForm(root, m) {
     try {
       const r = await readShot(file, m, (p) => { small.textContent = `পড়ছে… ${p}%`; });
       fill(f, m, r); shotData = r.dataUrl; f.file.value = '';
+      const ids = f.querySelector('.xids');
+      if (r.ids && r.ids.length) { ids.innerHTML = `<small>স্ক্রিনশটে পাওয়া নম্বর — ঠিকটায় চাপুন:</small>${r.ids.map((x) => `<button type="button" data-id="${esc(x)}" class="${x === f.ref.value ? 'on' : ''}">${esc(x)}</button>`).join('')}`; ids.classList.remove('hide'); } else ids.classList.add('hide');
       f.querySelector('.xfile-name').textContent = '✓ স্ক্রিনশটটাই রসিদ হিসেবে যাবে';
       small.textContent = `${r.via === 'AI' ? 'AI' : 'স্ক্যান'} দিয়ে পূরণ হলো — একবার মিলিয়ে নিন${r.isPayment === false ? ' (পেমেন্টের স্ক্রিনশট মনে হচ্ছে না)' : ''}`;
       sync();
@@ -149,13 +152,14 @@ function openForm(m, e, done) {
 // ---------- employee view ----------
 async function employeeView(el, m) {
   const mine = await get('/api/expenses/mine');
-  const html = `<div class="page-head"><div><h1>খরচ</h1><p>অফিসের কোনো খরচ করলে এখানে জমা দিন — CEO/Accounts রিভিউ করবেন।</p></div></div>
+  const html = `<div class="page-head"><div><h1>খরচ</h1><p>অফিসের কোনো খরচ করলে এখানে জমা দিন — CEO/Accounts রিভিউ করবেন।</p></div><button class="btn" data-act="voice">🎤 ভয়েসে বলুন</button></div>
   <div class="xgrid">
     <div class="card"><div class="card-head"><h2>${icon('plus', 'ico')} খরচ যোগ করুন</h2></div>${formHtml(m)}
       <div class="row" style="margin-top:12px"><button class="btn primary" data-act="submit">${icon('check')} জমা দিন</button></div></div>
     <div class="card"><div class="card-head"><h2>আমার খরচ</h2></div>${mineList(mine)}</div>
   </div>`;
   mount(el, html, {
+    voice: () => voiceEntry(m),
     submit: (b) => withBusy(b, async () => { try { await post('/api/expenses', await el._build()); toast('জমা হয়েছে — রিভিউর অপেক্ষায়', 'ok'); refresh(); } catch (err) { errToast(err); } }),
     edit: (b) => openForm(m, mine.find((x) => x._id === b.dataset.id), refresh),
     remove: async (b) => { if (await confirmBox('খরচটা মুছে ফেলবেন?')) { try { await del('/api/expenses/' + b.dataset.id); toast('মুছে ফেলা হলো'); refresh(); } catch (err) { errToast(err); } } },
@@ -177,9 +181,9 @@ export async function expensePage(el, { query }) {
   if (!META.admin) return employeeView(el, META);
   const tab = TABS.some(([k, , c]) => k === query.tab && (!c || isCeo())) ? query.tab : 'overview';
   const head = `<div class="page-head"><div><h1>খরচ</h1><p>সেলসের হিসাব থেকে আলাদা · ${isCeo() ? 'শুধু আপনি পুরো হিসাব দেখেন' : 'স্যালারি ও প্রাইভেট খরচ CEO ছাড়া কেউ দেখে না'}</p></div>
-    <div class="row"><button class="btn" data-act="bulk">${icon('spark')} স্ক্রিনশট থেকে (একসাথে)</button><button class="btn" data-act="import">${icon('download')} এক্সেল ইমপোর্ট</button><button class="btn primary" data-act="add">${icon('plus')} নতুন খরচ</button></div></div>
+    <div class="row"><button class="btn" data-act="voice">🎤 ভয়েসে বলুন</button><button class="btn" data-act="bulk">${icon('spark')} স্ক্রিনশট থেকে (একসাথে)</button><button class="btn" data-act="import">${icon('download')} এক্সেল ইমপোর্ট</button><button class="btn primary" data-act="add">${icon('plus')} নতুন খরচ</button></div></div>
     <div class="xtabs">${TABS.filter(([, , c]) => !c || isCeo()).map(([k, l]) => `<a href="#/expense?tab=${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>`;
-  const common = { add: () => openForm(META, null, refresh), bulk: () => bulkScan(META), import: () => importExcel(META) };
+  const common = { voice: () => voiceEntry(META), add: () => openForm(META, null, refresh), bulk: () => bulkScan(META), import: () => importExcel(META) };
   if (tab === 'overview') return overview(el, head, common);
   if (tab === 'salary') return salary(el, head, common, query);
   if (tab === 'categories') return categories(el, head, common);
@@ -458,7 +462,7 @@ function bulkScan(m) {
           ? `<select data-k="vendorId"><option value="">—</option>${m.vendors.map((v) => `<option value="${v._id}" ${v._id === r.vendorId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>`
           : `<input data-k="payee" value="${esc(r.payee || '')}">`}</td>
         <td data-l="মেথড"><select data-k="method"><option value="">—</option>${m.methods.map((x) => `<option ${x === r.method ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></td>
-        <td data-l="TrxID"><input data-k="ref" value="${esc(r.ref || '')}"></td>
+        <td data-l="TrxID"><input data-k="ref" value="${esc(r.ref || '')}" list="ids${i}">${r.ids && r.ids.length ? `<datalist id="ids${i}">${r.ids.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</td>
         <td>${flag(r)}</td></tr>`).join('')}</tbody></table></div>` : '';
   };
   modal({
@@ -476,7 +480,7 @@ function bulkScan(m) {
           try {
             const r = await readShot(file, m, (p) => { prog.textContent = `পড়ছে ${n + 1}/${files.length}… ${p}%`; });
             const isVendor = !!r.vendorId && vendorCat;
-            rows.push({ via: r.via, dataUrl: r.dataUrl, date: r.date && r.date <= m.today ? r.date : m.today, amount: r.amount || '', ref: r.trxId || '', payee: r.payee || '', vendorId: r.vendorId || '', method: r.method || '', note: r.note || '', categoryId: isVendor ? vendorCat._id : otherCat._id, on: true, notPay: r.isPayment === false || !r.amount });
+            rows.push({ via: r.via, ids: r.ids || [], dataUrl: r.dataUrl, date: r.date && r.date <= m.today ? r.date : m.today, amount: r.amount || '', ref: r.trxId || '', payee: r.payee || '', vendorId: r.vendorId || '', method: r.method || '', note: r.note || '', categoryId: isVendor ? vendorCat._id : otherCat._id, on: true, notPay: r.isPayment === false || !r.amount });
           } catch (err) { rows.push({ via: '—', err: err.message, on: false, date: m.today, categoryId: otherCat._id }); }
           draw(root);
         }
@@ -557,3 +561,96 @@ function importExcel(m) {
     },
   });
 }
+
+// ---------- voice: say it (or type it), check the cards, submit ----------
+function voiceEntry(m) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let items = []; let rec = null; let listening = false;
+  const catOpts = (sel) => m.categories.map((c) => `<option value="${c._id}" ${c._id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const nameOf = (list, id) => ((list || []).find((x) => x._id === id) || {}).name || '';
+  const card = (x, i) => `<div class="vcard ${x.done ? 'done' : ''}" data-i="${i}">
+    <div class="vc-top"><span class="chip ${x.type === 'salary' ? 'accent' : ''}">${x.type === 'salary' ? '💼 স্যালারি' : '🧾 খরচ'}</span>${x.done ? '<span class="chip good">✓ জমা হয়েছে</span>' : x.err ? `<span class="chip bad">${esc(x.err)}</span>` : ''}<button type="button" class="btn sm ghost icon" data-del title="বাদ দিন">${icon('x')}</button></div>
+    <div class="vc-grid">
+      <label>তারিখ<input type="date" data-k="date" value="${esc(x.date)}" max="${m.today}"></label>
+      <label>টাকা<input type="number" data-k="amount" value="${x.amount || ''}" placeholder="${x.type === 'salary' ? 'বেসিক থেকে' : '0'}"></label>
+      ${x.type === 'salary'
+        ? `<label class="span2">কর্মী<select data-k="memberId">${(m.members || []).map((p) => `<option value="${p._id}" ${p._id === x.memberId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`
+        : `<label>ক্যাটাগরি<select data-k="categoryId">${catOpts(x.categoryId)}</select></label>
+           ${(m.categories.find((c) => c._id === x.categoryId) || {}).kind === 'vendor'
+             ? `<label>ভ্যান্ডর<select data-k="vendorId"><option value="">—</option>${m.vendors.map((v) => `<option value="${v._id}" ${v._id === x.vendorId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>`
+             : `<label>কাকে<input data-k="payee" value="${esc(x.payee || '')}"></label>`}`}
+      <label class="span2">মেথড / ব্যাংক<select data-k="method"><option value="">বাছাই করুন</option>${m.methods.map((y) => `<option ${y === x.method ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select></label>
+      <label class="span2">নোট<input data-k="note" value="${esc(x.note || '')}"></label>
+    </div></div>`;
+  modal({
+    title: '🎤 ভয়েসে খরচ', wide: true,
+    body: `<div class="stack">
+      <div class="vmic"><button type="button" class="vmic-btn" id="vMic" ${SR ? '' : 'disabled'}>🎤</button>
+        <div><b id="vState">${SR ? 'চাপ দিয়ে বলুন' : 'এই ব্রাউজারে মাইক নেই — কিবোর্ডের 🎤 দিয়ে বলুন বা লিখুন'}</b>
+        <small>যেমন: "আজকে শপারজি থেকে ২০ হাজার টাকার ডলার নিলাম সিটি ব্যাংক থেকে"${m.ceo ? ', "রিজুকে স্যালারি দিলাম, মুগ্ধকে ১৮ হাজার টাকা স্যালারি দিলাম"' : ''}</small></div></div>
+      <textarea id="vText" rows="3" placeholder="এখানে লেখা আসবে — চাইলে নিজেও লিখতে / ঠিক করতে পারেন"></textarea>
+      <div class="row"><button type="button" class="btn primary" id="vParse">${icon('spark')} বুঝে নিন</button><span class="small muted" id="vInfo"></span></div>
+      <div id="vItems" class="vitems"></div></div>`,
+    foot: '<button class="btn" data-close>বন্ধ</button><button class="btn primary" data-ok disabled>সব জমা দিন</button>',
+    onMount: (root, close) => {
+      const T = root.querySelector('#vText'); const st = root.querySelector('#vState'); const mic = root.querySelector('#vMic'); const okBtn = root.querySelector('[data-ok]');
+      const draw = () => { root.querySelector('#vItems').innerHTML = items.map(card).join(''); okBtn.disabled = !items.some((x) => !x.done); };
+      const stop = () => { listening = false; mic.classList.remove('on'); st.textContent = 'চাপ দিয়ে বলুন'; try { rec && rec.stop(); } catch { /* ignore */ } };
+      if (SR) {
+        mic.onclick = () => {
+          if (listening) return stop();
+          rec = new SR(); rec.lang = 'bn-BD'; rec.continuous = true; rec.interimResults = true;
+          const base = T.value ? T.value.trim() + ' ' : '';
+          rec.onresult = (e) => { if (!root.isConnected) return stop(); let fin = ''; let tmp = ''; for (let i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' '; else tmp += e.results[i][0].transcript; } T.value = (base + fin + tmp).trim(); };
+          rec.onerror = (e) => { stop(); if (e.error === 'not-allowed') toast('মাইকের অনুমতি দিন', 'err'); };
+          rec.onend = () => { if (listening) stop(); };
+          rec.start(); listening = true; mic.classList.add('on'); st.textContent = 'শুনছি… শেষ হলে আবার চাপুন';
+        };
+      }
+      root.querySelector('#vParse').onclick = (ev) => withBusy(ev.target, async () => {
+        stop(); const text = T.value.trim(); if (!text) return toast('কিছু বলুন বা লিখুন', 'err');
+        let out = null;
+        if (m.ai) out = await post('/api/expense/voice', { text }).catch(() => null);
+        const got = out && out.ai ? out.items : parseVoice(text, m);
+        got.forEach((x) => { if (!x.categoryId) x.categoryId = (m.categories.find((c) => c.name === 'Other Expense') || m.categories[0] || {})._id; if (x.type === 'salary' && !m.ceo) x.type = 'expense'; });
+        items = items.filter((x) => x.done).concat(got);
+        root.querySelector('#vInfo').textContent = got.length ? `${got.length}টা পাওয়া গেল${out && out.ai ? ' (AI)' : ''} — মিলিয়ে নিন` : 'কিছু বোঝা যায়নি — টাকার অংকসহ আবার বলুন';
+        draw();
+      });
+      const box = root.querySelector('#vItems');
+      box.addEventListener('input', (e) => { const c = e.target.closest('.vcard'); const k = e.target.dataset.k; if (!c || !k) return; items[Number(c.dataset.i)][k] = e.target.value; });
+      box.addEventListener('change', (e) => { if (e.target.dataset.k === 'categoryId') draw(); });
+      box.addEventListener('click', (e) => { const d = e.target.closest('[data-del]'); if (!d) return; items.splice(Number(d.closest('.vcard').dataset.i), 1); draw(); });
+      okBtn.onclick = (ev) => withBusy(ev.target, async () => {
+        const todo = items.filter((x) => !x.done);
+        if (todo.some((x) => x.type === 'salary') && !(sessionStorage.getItem('mst.salaryKey') && Number(sessionStorage.getItem('mst.salaryUntil')) > Date.now())) {
+          const pw = await askPassword(); if (!pw) return;
+          try { const r = await post('/api/salary/unlock', { password: pw }); sessionStorage.setItem('mst.salaryKey', r.key); sessionStorage.setItem('mst.salaryUntil', String(r.until)); } catch (err) { return errToast(err); }
+        }
+        let ok = 0; let bad = 0;
+        for (const x of todo) {
+          try {
+            if (x.type === 'salary') await post('/api/salary/quick-pay', { memberId: x.memberId, date: x.date, amount: x.amount, method: x.method });
+            else await post('/api/expenses', { date: x.date, amount: x.amount, categoryId: x.categoryId, vendorId: x.vendorId, payee: x.payee || nameOf(m.vendors, x.vendorId), method: x.method || 'Other', note: x.note });
+            x.done = true; x.err = ''; ok++;
+          } catch (err) { x.err = err.message; bad++; }
+        }
+        draw(); toast(`${ok}টা জমা হলো${bad ? ` · ${bad}টায় সমস্যা` : ''}`, bad ? 'err' : 'ok');
+        if (!bad) { close(); refresh(); }
+      });
+      const _close = root.close; root.close = () => { stop(); _close(); };
+    },
+  });
+}
+const askPassword = () => new Promise((res) => {
+  let done = false;
+  modal({
+    title: '🔒 স্যালারির জন্য পাসওয়ার্ড', body: '<p class="small muted">স্যালারি দিতে আপনার লগইন পাসওয়ার্ড দিন (৩০ মিনিট খোলা থাকবে)</p><input type="password" id="apw" autocomplete="current-password">',
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>খুলুন</button>',
+    onMount: (root, close) => {
+      const go = () => { const v = root.querySelector('#apw').value; if (!v) return; done = true; close(); res(v); };
+      root.querySelector('[data-ok]').onclick = go; root.querySelector('#apw').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+      root.parentElement.addEventListener('click', (e) => { if (!done && (e.target === root.parentElement || e.target.closest('[data-close]'))) res(''); });
+    },
+  });
+});

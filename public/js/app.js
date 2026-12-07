@@ -235,6 +235,7 @@ export async function render() {
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
   moveNavDrop();
   { const am = document.getElementById('alertMenu'); if (am) am.classList.add('hide'); }
+  if (!document.querySelector('.overlay')) document.documentElement.classList.remove('noscroll');
   const mp = document.getElementById('monthPick'); if (mp && mp.value !== S.month) mp.value = S.month;
   toggleSidebar(false);
   const view = document.getElementById('view');
