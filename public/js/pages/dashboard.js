@@ -138,7 +138,7 @@ async function loadPeriod(root, teamId, company) {
           <div class="period-value num">${tk(p.sales)}</div>
           <div class="period-sub">${p.count}টা সেল · ${p.newClients} জন নতুন ক্লায়েন্ট${p.usd ? ` · ${usd(p.usd)} ডলার` : ''}</div></div>
         <div class="period-stats">
-          <div><span>টাকা পাওয়া গেছে</span><b class="num">${tk(p.collected)}</b></div>
+          <div><span>ইনভয়েস হয়েছে</span><b class="num">${tk(p.invoiced != null ? p.invoiced : p.sales)}</b></div>
           <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div>
           <div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>
           ${p.profit != null ? `<div><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}
@@ -321,7 +321,7 @@ async function teamDashboard(el, d) {
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)}</div>` : ''}
     ${sections([
       { id: 'kpi1', html: `<div class="grid g4">
-      ${kpi('এই মাসের সেলস', tk(s.net), `${deltaHtml(s.change)} গত মাসের তুলনায়`, 'accent')}
+      ${kpi('এই মাসের সেলস', tk(s.net), `${deltaHtml(s.change)} · ইনভয়েস ${tk(s.invoiced || 0)}, বাকি ${tk(s.due)}`, 'accent')}
       ${kpi('টার্গেট পূরণ', tt ? pct(tt.pct) : '—', tt ? barHtml(tt.pct) : 'টার্গেট সেট হয়নি')}
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} · মোট ${s.clients} জন ক্লায়েন্ট`)}
       ${kpi('বাকি টাকা (ডিউ)', tk(s.due), `সংগ্রহ ${tk(s.collected)} · ভেরিফাইড ${tk(s.verified)}`)}
@@ -382,7 +382,7 @@ async function agencyDashboard(el, d) {
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)} — টার্গেটের ${pct(d.teamOfMonth.pct)}</div>` : ''}
     ${sections([
       { id: 'kpi1', html: `<div class="grid g4">
-      ${kpi('মোট সেলস', tk(s.net), `${deltaHtml(s.change)} গত মাসের তুলনায়`, 'accent')}
+      ${kpi('মোট সেলস', tk(s.net), `${deltaHtml(s.change)} · ইনভয়েস ${tk(s.invoiced || 0)}, বাকি ${tk(s.due)}`, 'accent')}
       ${kpi('সংগ্রহ (ভেরিফাইড)', tk(s.verified), `মোট পাওয়া ${tk(s.collected)}`)}
       ${kpi('নতুন ক্লায়েন্ট', s.newClients, `${tk(s.newClientSales)} এসেছে নতুনদের থেকে`)}
       ${kpi('বাকি টাকা', tk(s.due), `রিফান্ড ${tk(s.refunds.amount)} (${s.refunds.count}টা)`)}
