@@ -62,7 +62,26 @@ function dragSort(g) {
 // Money that office visitors shouldn't see: hidden until the CEO taps the eye.
 const secret = (v) => (S.showMoney ? tk(v) : '<span class="masked" title="দেখতে চোখে চাপুন">৳ ••••••</span>');
 const eyeBtn = () => `<button class="btn sm icon eye-btn ${S.showMoney ? 'on' : ''}" data-act="money" title="${S.showMoney ? 'লুকান' : 'দেখুন'}">${icon(S.showMoney ? 'eye' : 'eyeOff')}</button>`;
-const moneyHandler = { money: () => { S.showMoney = !S.showMoney; window.dispatchEvent(new Event('mst:refresh')); } };
+// The eye needs the CEO's password: the server only sends profit numbers with a 30-minute unlock key.
+const moneyOpen = () => !!sessionStorage.getItem('mst.profitKey') && Number(sessionStorage.getItem('mst.profitUntil')) > Date.now();
+const lockMoney = () => { sessionStorage.removeItem('mst.profitKey'); sessionStorage.removeItem('mst.profitUntil'); };
+const moneyHandler = {
+  money: () => {
+    if (moneyOpen()) { lockMoney(); S.showMoney = false; return window.dispatchEvent(new Event('mst:refresh')); }
+    modal({
+      title: '🔒 প্রফিট দেখতে পাসওয়ার্ড দিন',
+      body: '<form id="pfk" class="stack"><p class="small muted">আপনার সফটওয়্যার লগইনের পাসওয়ার্ড। ৩০ মিনিট পর বা চোখে আবার চাপলে লুকিয়ে যাবে।</p><input type="password" name="password" autocomplete="current-password" required></form>',
+      foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>দেখুন</button>',
+      onMount: (root, close) => {
+        const f = root.querySelector('#pfk'); setTimeout(() => f.password.focus(), 50);
+        const go = (ev) => { if (ev) ev.preventDefault(); withBusy(root.querySelector('[data-ok]'), async () => {
+          try { const r = await post('/api/profit/unlock', { password: f.password.value }); sessionStorage.setItem('mst.profitKey', r.key); sessionStorage.setItem('mst.profitUntil', String(r.until)); S.showMoney = true; close(); window.dispatchEvent(new Event('mst:refresh')); } catch (err) { errToast(err); f.password.value = ''; f.password.focus(); }
+        }); };
+        f.onsubmit = go; root.querySelector('[data-ok]').onclick = go;
+      },
+    });
+  },
+};
 
 // ---------- Company target (everyone sees; CEO sets) ----------
 const lakh = (v) => { v = Number(v) || 0; if (v >= 1e7) return `৳${+(v / 1e7).toFixed(2)} কোটি`; if (v >= 1e5) return `৳${+(v / 1e5).toFixed(1)} লাখ`; return tk(v); };
@@ -141,7 +160,7 @@ async function loadPeriod(root, teamId, company) {
           <div><span>ইনভয়েস হয়েছে</span><b class="num">${tk(p.invoiced != null ? p.invoiced : p.sales)}</b></div>
           <div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div>
           <div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>
-          ${p.profit != null ? `<div><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}
+          ${'profit' in p ? `<div><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}
         </div>
         <div class="period-ct">${companyBar(company)}</div>
         ${spark ? `<div class="period-spark">${spark}</div>` : ''}
@@ -160,7 +179,7 @@ async function loadPeriod(root, teamId, company) {
 
 // ---------- CEO profit steps (hidden behind the eye) — the original tier card, movable up/down ----------
 function profitSection(s) {
-  if (!isCeo() || s.grossProfit == null) return '';
+  if (!isCeo() || !('grossProfit' in s)) return '';
   const tile = (cls, label, val, foot) => `<div class="tier ${cls}"><span>${esc(label)}</span><b class="num">${val}</b><small>${foot}</small></div>`;
   const steps = s.steps || [];
   const tiles = [
@@ -265,7 +284,9 @@ async function openProfitSetup() {
 
 export async function dashboardPage(el) {
   const teamId = isStaff() ? S.team : '';
+  if (!moneyOpen()) lockMoney();
   const d = await get('/api/dashboard' + qs({ month: S.month, teamId }));
+  S.showMoney = isCeo() && moneyOpen() && !d.profitLocked; // numbers are on screen only when the server sent them
   if (isTeam() || teamId) return teamDashboard(el, d);
   return agencyDashboard(el, d);
 }

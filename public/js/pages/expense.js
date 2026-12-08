@@ -1,7 +1,7 @@
 // Expense module — its own page, separate from sales. Employees: add + my records only.
 // CEO/Accounts: overview, all expenses (review), vendor payments, refunds, reports; CEO also salary + categories.
 import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, formData, isCeo, dateFmt, monthName } from '../ui.js';
-import { readShot, readSheet, guessColumns, cellDate, cellAmount, matchMethod, matchVendor, parseVoice } from './expense-scan.js';
+import { readShot, readSheet, guessColumns, cellDate, cellAmount, matchMethod, matchVendor, parseVoice, fileHash, imagesFrom } from './expense-scan.js';
 
 const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
 const ST = {
@@ -46,7 +46,7 @@ async function prepFile(file) {
 function formHtml(m, e = {}) {
   const cat = m.categories.find((c) => c._id === e.categoryId) || null;
   return `<form class="xform" autocomplete="off">
-    <label class="xscan"><input type="file" accept="image/*" data-scan hidden>${icon('spark', 'ico')}<span><b>স্ক্রিনশট থেকে নিজে থেকে পূরণ</b><small>ব্যাংক / bKash / ShopperG-র স্ক্রিনশট দিন — তারিখ, টাকা, TrxID, নাম তুলে নেবে। আপনি মিলিয়ে জমা দিন।</small></span></label>
+    <label class="xscan"><input type="file" accept="image/*" data-scan hidden>${icon('spark', 'ico')}<span><b>স্ক্রিনশট থেকে নিজে থেকে পূরণ</b><small>চাপ দিয়ে ছবি দিন — কম্পিউটারে Ctrl+V দিয়ে পেস্ট বা টেনে এনেও দেওয়া যায়। তারিখ, টাকা, TrxID, নাম তুলে নেবে; আপনি মিলিয়ে জমা দিন।</small></span></label>
     <div class="xf-row2">
       <label class="field">তারিখ<input type="date" name="date" value="${esc(e.date || m.today)}" max="${m.today}" required></label>
       <label class="field">টাকা (৳)<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="${e.amount != null ? e.amount : ''}" placeholder="0" required></label>
@@ -90,20 +90,29 @@ function wireForm(root, m) {
   f.file.addEventListener('change', () => { shotData = null; f.querySelector('.xfile-name').textContent = f.file.files[0] ? f.file.files[0].name : ''; });
   const scanIn = f.querySelector('[data-scan]'); const scanBox = f.querySelector('.xscan');
   f.querySelector('.xids').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (!b) return; e.preventDefault(); f.ref.value = b.dataset.id; f.querySelectorAll('.xids button').forEach((x) => x.classList.toggle('on', x === b)); });
-  scanIn.addEventListener('change', async () => {
-    const file = scanIn.files[0]; if (!file) return;
-    const small = scanBox.querySelector('small'); const was = small.textContent;
+  const scanFile = async (file) => {
+    if (!file) return;
+    const small = scanBox.querySelector('small');
     scanBox.classList.add('busy'); small.textContent = 'পড়ছে…';
     try {
       const r = await readShot(file, m, (p) => { small.textContent = `পড়ছে… ${p}%`; });
-      fill(f, m, r); shotData = r.dataUrl; f.file.value = '';
+      if (r.dataUrl) { shotData = r.dataUrl; f.file.value = ''; f.querySelector('.xfile-name').textContent = '✓ স্ক্রিনশটটাই রসিদ হিসেবে যাবে'; }
+      fill(f, m, r);
       const ids = f.querySelector('.xids');
       if (r.ids && r.ids.length) { ids.innerHTML = `<small>স্ক্রিনশটে পাওয়া নম্বর — ঠিকটায় চাপুন:</small>${r.ids.map((x) => `<button type="button" data-id="${esc(x)}" class="${x === f.ref.value ? 'on' : ''}">${esc(x)}</button>`).join('')}`; ids.classList.remove('hide'); } else ids.classList.add('hide');
-      f.querySelector('.xfile-name').textContent = '✓ স্ক্রিনশটটাই রসিদ হিসেবে যাবে';
-      small.textContent = `${r.via === 'AI' ? 'AI' : 'স্ক্যান'} দিয়ে পূরণ হলো — একবার মিলিয়ে নিন${r.isPayment === false ? ' (পেমেন্টের স্ক্রিনশট মনে হচ্ছে না)' : ''}`;
+      small.textContent = r.failed ? `⚠ ${r.reason}` : `${r.via} দিয়ে পূরণ হলো — একবার মিলিয়ে নিন${r.isPayment === false ? ' (পেমেন্টের স্ক্রিনশট মনে হচ্ছে না)' : ''}`;
+      scanBox.classList.toggle('warn', !!r.failed);
+      if (r.failed) f.amount.focus();
       sync();
-    } catch (err) { errToast(err); small.textContent = was; } finally { scanBox.classList.remove('busy'); scanIn.value = ''; }
-  });
+    } finally { scanBox.classList.remove('busy'); scanIn.value = ''; }
+  };
+  scanIn.addEventListener('change', () => scanFile(scanIn.files[0]));
+  // Computer: paste a screenshot (Ctrl+V) or drop it on the box
+  const onPaste = (e) => { if (!f.isConnected) return document.removeEventListener('paste', onPaste); const img = imagesFrom(e.clipboardData)[0]; if (img) { e.preventDefault(); scanFile(img); } };
+  document.addEventListener('paste', onPaste);
+  scanBox.addEventListener('dragover', (e) => { e.preventDefault(); scanBox.classList.add('over'); });
+  scanBox.addEventListener('dragleave', () => scanBox.classList.remove('over'));
+  scanBox.addEventListener('drop', (e) => { e.preventDefault(); scanBox.classList.remove('over'); scanFile(imagesFrom(e.dataTransfer)[0]); });
   // Build the request body (uploads the receipt first)
   return async () => {
     const d = formData(f);
@@ -441,73 +450,104 @@ async function reports(el, head, common, query) {
   }, (root) => { root.querySelector('#rf').onsubmit = (e) => { e.preventDefault(); location.hash = `#/expense${qs({ tab: 'reports', ...formData(e.target) })}`; }; });
 }
 
-// ---------- many screenshots at once: read all, drop repeats, review, submit ----------
+// ---------- many screenshots at once: read all, keep one of each payment, review, submit ----------
 function bulkScan(m) {
-  let rows = [];
+  let rows = []; let busy = false;
+  const seenHash = new Map();
   const catOpts = (sel) => m.categories.map((c) => `<option value="${c._id}" data-kind="${c.kind}" ${c._id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const vendorCat = m.categories.find((c) => c.kind === 'vendor');
   const otherCat = m.categories.find((c) => c.name === 'Other Expense') || m.categories.find((c) => c.kind === 'general');
-  const flag = (r) => (r.done ? '<span class="chip good">✓ জমা হয়েছে</span>' : r.err ? `<span class="chip bad" title="${esc(r.err)}">সমস্যা</span>` : r.exists ? `<span class="chip warn" title="আগেই আছে">আগেই আছে ${esc(r.exists)}</span>` : r.dup ? '<span class="chip warn">ডুপ্লিকেট</span>' : r.notPay ? '<span class="chip">পেমেন্ট না?</span>' : `<span class="chip info">${r.via}</span>`);
+  const payeeKey = (r) => String(r.vendorId || r.payee || '').toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '');
+  // Mark repeats: same picture, same TrxID, or same date + amount + payee → keep the first, set the rest aside.
+  const dedupe = () => {
+    rows.forEach((r) => { if (r.dupOf != null && !r.manual) { r.dupOf = null; } });
+    rows.forEach((r, i) => {
+      if (r.done || r.manual) return;
+      const k1 = String(r.ref || '').toUpperCase().replace(/\s/g, '');
+      const j = rows.findIndex((x, n) => n < i && x.dupOf == null && !x.skip && (
+        (r.hash && x.hash === r.hash) || (k1 && k1.length >= 5 && String(x.ref || '').toUpperCase().replace(/\s/g, '') === k1)
+        || (!k1 && r.amount && Number(x.amount) === Number(r.amount) && x.date === r.date && payeeKey(x) && payeeKey(x) === payeeKey(r))));
+      r.dupOf = j >= 0 ? j : null;
+    });
+  };
+  const keep = () => rows.filter((r) => !r.done && r.dupOf == null && !r.exists && !r.skip);
+  const row = (r, i) => `<tr data-i="${i}">
+      <td data-l="ছবি">${r.dataUrl ? `<img src="${r.dataUrl}" class="xthumb" data-big>` : '<span class="xthumb ph">?</span>'}</td>
+      <td data-l="তারিখ"><input type="date" data-k="date" value="${esc(r.date || '')}" max="${m.today}"></td>
+      <td data-l="টাকা"><input type="number" data-k="amount" value="${r.amount || ''}" step="0.01" placeholder="টাকা"></td>
+      <td data-l="ক্যাটাগরি"><select data-k="categoryId">${catOpts(r.categoryId)}</select></td>
+      <td data-l="কাকে">${(m.categories.find((c) => c._id === r.categoryId) || {}).kind === 'vendor'
+        ? `<select data-k="vendorId"><option value="">—</option>${m.vendors.map((v) => `<option value="${v._id}" ${v._id === r.vendorId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>`
+        : `<input data-k="payee" value="${esc(r.payee || '')}">`}</td>
+      <td data-l="মেথড"><select data-k="method"><option value="">—</option>${m.methods.map((x) => `<option ${x === r.method ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></td>
+      <td data-l="TrxID"><input data-k="ref" value="${esc(r.ref || '')}" list="ids${i}">${r.ids && r.ids.length ? `<datalist id="ids${i}">${r.ids.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</td>
+      <td>${r.done ? '<span class="chip good">✓ জমা</span>' : r.err ? `<span class="chip bad" title="${esc(r.err)}">${esc(r.err.slice(0, 40))}</span>` : r.failed ? `<span class="chip warn" title="${esc(r.reason)}">হাতে লিখুন</span>` : `<span class="chip info">${esc(r.via)}</span>`}
+        ${r.done ? '' : `<button type="button" class="btn sm ghost icon" data-skip title="বাদ দিন">${icon('x')}</button>`}</td></tr>`;
   const draw = (root) => {
-    const ok = rows.filter((r) => r.on && !r.done);
-    root.querySelector('#bqSum').innerHTML = rows.length ? `${rows.length}টা স্ক্রিনশট · জমা হবে <b>${ok.length}টা</b> · মোট <b>${tk(ok.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</b>` : '';
-    root.querySelector('#bq').innerHTML = rows.length ? `<div class="table-wrap"><table class="t cards xbulk"><thead><tr><th></th><th>ছবি</th><th>তারিখ</th><th>টাকা</th><th>ক্যাটাগরি</th><th>কাকে / ভ্যান্ডর</th><th>মেথড</th><th>TrxID</th><th></th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr data-i="${i}" class="${r.on ? '' : 'off'}">
-        <td><input type="checkbox" data-k="on" ${r.on ? 'checked' : ''} ${r.done ? 'disabled' : ''}></td>
-        <td data-l="ছবি">${r.dataUrl ? `<img src="${r.dataUrl}" class="xthumb" data-big>` : '…'}</td>
-        <td data-l="তারিখ"><input type="date" data-k="date" value="${esc(r.date || '')}" max="${m.today}"></td>
-        <td data-l="টাকা"><input type="number" data-k="amount" value="${r.amount || ''}" step="0.01"></td>
-        <td data-l="ক্যাটাগরি"><select data-k="categoryId">${catOpts(r.categoryId)}</select></td>
-        <td data-l="কাকে">${(m.categories.find((c) => c._id === r.categoryId) || {}).kind === 'vendor'
-          ? `<select data-k="vendorId"><option value="">—</option>${m.vendors.map((v) => `<option value="${v._id}" ${v._id === r.vendorId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>`
-          : `<input data-k="payee" value="${esc(r.payee || '')}">`}</td>
-        <td data-l="মেথড"><select data-k="method"><option value="">—</option>${m.methods.map((x) => `<option ${x === r.method ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></td>
-        <td data-l="TrxID"><input data-k="ref" value="${esc(r.ref || '')}" list="ids${i}">${r.ids && r.ids.length ? `<datalist id="ids${i}">${r.ids.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}</td>
-        <td>${flag(r)}</td></tr>`).join('')}</tbody></table></div>` : '';
+    dedupe();
+    const ok = keep(); const dups = rows.map((r, i) => [r, i]).filter(([r]) => !r.done && (r.dupOf != null || r.exists || r.skip));
+    const done = rows.filter((r) => r.done).length;
+    root.querySelector('#bqSum').innerHTML = rows.length ? `<span>${rows.length}টা ছবি</span><span>জমা হবে <b>${ok.length}টা</b> · <b>${tk(ok.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</b></span>${dups.length ? `<span>বাদ <b>${dups.length}টা</b></span>` : ''}${done ? `<span>জমা হয়েছে <b>${done}টা</b></span>` : ''}${ok.some((r) => !(Number(r.amount) > 0)) ? '<span style="color:var(--warn)">⚠ কয়েকটায় টাকা লিখতে হবে</span>' : ''}` : '';
+    const head = '<thead><tr><th>ছবি</th><th>তারিখ</th><th>টাকা</th><th>ক্যাটাগরি</th><th>কাকে / ভ্যান্ডর</th><th>মেথড</th><th>TrxID</th><th></th></tr></thead>';
+    root.querySelector('#bq').innerHTML = (ok.length || done ? `<div class="table-wrap"><table class="t cards xbulk">${head}<tbody>${rows.map((r, i) => (r.done || (r.dupOf == null && !r.exists && !r.skip) ? row(r, i) : '')).join('')}</tbody></table></div>` : '')
+      + (dups.length ? `<details class="xdups" open><summary>বাদ পড়েছে ${dups.length}টা — একই পেমেন্ট দুইবার বা আগেই খাতায় আছে</summary>
+        ${dups.map(([r, i]) => `<div class="xdup" data-i="${i}">${r.dataUrl ? `<img src="${r.dataUrl}" class="xthumb" data-big>` : ''}<span><div>${dateFmt(r.date)} · <b>${r.amount ? tk(r.amount) : '—'}</b>${r.ref || r.payee ? ` · ${esc(r.ref || r.payee)}` : ''}</div><small>${r.exists ? `আগেই আছে: ${esc(r.exists)}` : r.skip ? 'আপনি বাদ দিয়েছেন' : r.sameFile ? `একই ছবি আবার দেওয়া হয়েছে` : `${r.dupOf + 1} নম্বর ছবির সাথে একই পেমেন্ট`}</small></span><button type="button" class="btn sm" data-restore>রাখুন</button></div>`).join('')}</details>` : '');
+    root.querySelector('[data-ok]').disabled = busy || !ok.length;
   };
   modal({
     title: 'স্ক্রিনশট থেকে খরচ — একসাথে', wide: true,
-    body: `<div class="stack"><label class="xdrop"><input type="file" accept="image/*" multiple id="bqFiles" hidden>${icon('spark', 'ico')}<b>স্ক্রিনশটগুলো বাছাই করুন</b><small>একসাথে অনেকগুলো (৫০টা পর্যন্ত) — ব্যাংক, bKash, Nagad, ShopperG, Encode… একই পেমেন্ট দুইবার থাকলে বা আগেই খাতায় থাকলে নিজে থেকে বাদ পড়বে।${m.ai ? '' : '<br>টিপ: সার্ভারে AI key (GEMINI_API_KEY) দিলে পড়া আরও নির্ভুল হবে।'}</small></label>
+    body: `<div class="stack"><label class="xdrop" id="bqDrop"><input type="file" accept="image/*" multiple id="bqFiles" hidden>${icon('spark', 'ico')}<b>স্ক্রিনশটগুলো দিন</b><small>চাপ দিয়ে বাছাই করুন, টেনে এনে ছাড়ুন, বা কম্পিউটারে Ctrl+V দিয়ে পেস্ট করুন — একসাথে ৫০টা পর্যন্ত। একই পেমেন্ট দুইবার থাকলে একটা রেখে বাকিগুলো নিজে থেকে আলাদা হয়ে যাবে।${m.ai ? '' : '<br>⚠ AI key দেওয়া নেই, তাই পড়া কম নির্ভুল হবে — সেটিংস → AI (Gemini)-তে key দিন।'}</small></label>
       <div id="bqProg" class="small muted"></div><div id="bqSum" class="xsum"></div><div id="bq"></div></div>`,
     foot: '<button class="btn" data-close>বন্ধ</button><button class="btn primary" data-ok disabled>জমা দিন</button>',
     onMount: (root) => {
-      const okBtn = root.querySelector('[data-ok]');
-      root.querySelector('#bqFiles').onchange = async (e) => {
-        const files = [...e.target.files].slice(0, 50); if (!files.length) return;
-        const prog = root.querySelector('#bqProg');
-        for (const [n, file] of files.entries()) {
-          prog.textContent = `পড়ছে ${n + 1}/${files.length}…`;
-          try {
-            const r = await readShot(file, m, (p) => { prog.textContent = `পড়ছে ${n + 1}/${files.length}… ${p}%`; });
-            const isVendor = !!r.vendorId && vendorCat;
-            rows.push({ via: r.via, ids: r.ids || [], dataUrl: r.dataUrl, date: r.date && r.date <= m.today ? r.date : m.today, amount: r.amount || '', ref: r.trxId || '', payee: r.payee || '', vendorId: r.vendorId || '', method: r.method || '', note: r.note || '', categoryId: isVendor ? vendorCat._id : otherCat._id, on: true, notPay: r.isPayment === false || !r.amount });
-          } catch (err) { rows.push({ via: '—', err: err.message, on: false, date: m.today, categoryId: otherCat._id }); }
-          draw(root);
-        }
-        // repeats inside this batch
-        rows.forEach((r, i) => {
-          const k1 = String(r.ref || '').toLowerCase(); const k2 = `${r.amount}|${r.date}|${String(r.payee || r.vendorId).toLowerCase()}`;
-          const first = rows.findIndex((x, j) => j < i && ((k1 && String(x.ref || '').toLowerCase() === k1) || (r.amount && `${x.amount}|${x.date}|${String(x.payee || x.vendorId).toLowerCase()}` === k2)));
-          if (first >= 0 && !r.done) { r.dup = true; r.on = false; }
-          if (r.notPay) r.on = false;
-        });
-        // already in the books?
+      const okBtn = root.querySelector('[data-ok]'); const prog = root.querySelector('#bqProg');
+      const addFiles = async (list) => {
+        const files = list.filter((f) => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name)).slice(0, 50 - rows.length);
+        if (!files.length) return;
+        busy = true; let doneN = 0;
+        const start = rows.length;
+        files.forEach((f) => rows.push({ via: '…', reading: true, date: m.today, categoryId: otherCat._id, file: f }));
+        draw(root);
+        const work = async (r) => {
+          r.hash = await fileHash(r.file);
+          if (seenHash.has(r.hash)) { r.sameFile = true; }
+          seenHash.set(r.hash, true);
+          const x = await readShot(r.file, m);
+          Object.assign(r, { reading: false, via: x.via || '—', failed: !!x.failed, reason: x.reason || '', ids: x.ids || [], dataUrl: x.dataUrl, date: x.date && x.date <= m.today ? x.date : m.today, amount: x.amount || '', ref: x.trxId || '', payee: x.payee || '', vendorId: x.vendorId || '', method: x.method || '', note: x.note || '', categoryId: x.vendorId && vendorCat ? vendorCat._id : otherCat._id, notPay: x.isPayment === false });
+          if (r.notPay) r.skip = true;
+          delete r.file; doneN++; prog.textContent = `পড়ছে ${doneN}/${files.length}…`; draw(root);
+        };
+        const queue = rows.slice(start); // 3 at a time
+        await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()); }));
         const hits = await post('/api/expense/check', { items: rows.map((r) => ({ ref: r.ref, amount: r.amount, date: r.date, payee: r.payee || (m.vendors.find((v) => v._id === r.vendorId) || {}).name })) }).catch(() => []);
-        hits.forEach((h, i) => { if (h && !rows[i].done) { rows[i].exists = h; rows[i].on = false; } });
-        prog.textContent = 'পড়া শেষ — মিলিয়ে নিন, তারপর জমা দিন। বাদ পড়াগুলো চাইলে টিক দিয়ে আবার রাখতে পারেন।';
-        okBtn.disabled = false; draw(root); e.target.value = '';
+        hits.forEach((h, i) => { if (h && !rows[i].done) rows[i].exists = h; });
+        busy = false; prog.textContent = 'পড়া শেষ — মিলিয়ে নিন। হলুদ চিহ্নগুলোতে টাকা নিজে লিখে দিন।'; draw(root);
       };
+      root.querySelector('#bqFiles').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
+      const drop = root.querySelector('#bqDrop');
+      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+      drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+      drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); });
+      const onPaste = (e) => { if (!root.isConnected) return document.removeEventListener('paste', onPaste); const imgs = imagesFrom(e.clipboardData); if (imgs.length) { e.preventDefault(); addFiles(imgs); } };
+      document.addEventListener('paste', onPaste);
       const q = root.querySelector('#bq');
-      q.addEventListener('input', (e) => { const tr = e.target.closest('tr[data-i]'); const k = e.target.dataset.k; if (!tr || !k) return; const r = rows[Number(tr.dataset.i)]; r[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; if (k === 'on') tr.classList.toggle('off', !r.on); draw0(); });
-      q.addEventListener('change', (e) => { if (e.target.dataset.k === 'categoryId') draw(root); });
-      q.addEventListener('click', (e) => { const img = e.target.closest('[data-big]'); if (img) modal({ title: 'স্ক্রিনশট', body: `<img src="${img.src}" style="width:100%;border-radius:12px">` }); });
-      const draw0 = () => { const ok = rows.filter((r) => r.on && !r.done); root.querySelector('#bqSum').innerHTML = `${rows.length}টা স্ক্রিনশট · জমা হবে <b>${ok.length}টা</b> · মোট <b>${tk(ok.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</b>`; };
+      q.addEventListener('input', (e) => { const tr = e.target.closest('[data-i]'); const k = e.target.dataset.k; if (!tr || !k) return; rows[Number(tr.dataset.i)][k] = e.target.value; });
+      q.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k === 'categoryId' || k === 'ref' || k === 'amount') draw(root); });
+      q.addEventListener('click', (e) => {
+        const img = e.target.closest('[data-big]'); if (img) return modal({ title: 'স্ক্রিনশট', body: `<img src="${img.src}" style="width:100%;border-radius:12px">` });
+        const it = e.target.closest('[data-i]'); if (!it) return; const r = rows[Number(it.dataset.i)];
+        if (e.target.closest('[data-skip]')) { r.skip = true; draw(root); }
+        if (e.target.closest('[data-restore]')) { r.skip = false; r.exists = null; r.manual = true; r.dupOf = null; draw(root); }
+      });
       okBtn.onclick = (ev) => withBusy(ev.target, async () => {
+        const list = keep();
+        const noAmt = list.filter((r) => !(Number(r.amount) > 0));
+        if (noAmt.length) return toast(`${noAmt.length}টায় টাকার অংক লিখুন, বা বাদ দিন`, 'err');
         let ok = 0; let bad = 0;
-        for (const r of rows.filter((x) => x.on && !x.done)) {
+        for (const r of list) {
           try {
             const rc = r.dataUrl ? (await post('/api/expense/receipt', { dataUrl: r.dataUrl })).receiptId : '';
-            await post('/api/expenses', { date: r.date, amount: r.amount, categoryId: r.categoryId, vendorId: r.vendorId, payee: r.payee, method: r.method || 'Other', ref: r.ref, note: r.note || 'স্ক্রিনশট থেকে', receiptId: rc });
+            await post('/api/expenses', { date: r.date, amount: r.amount, categoryId: r.categoryId, vendorId: r.vendorId, payee: r.payee || (m.vendors.find((v) => v._id === r.vendorId) || {}).name || '', method: r.method || 'Other', ref: r.ref, note: r.note || 'স্ক্রিনশট থেকে', receiptId: rc });
             r.done = true; r.err = ''; ok++;
           } catch (err) { r.err = err.message; bad++; }
         }

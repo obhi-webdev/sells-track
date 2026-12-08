@@ -41,7 +41,12 @@ function loadTesseract() {
     tessP = new Promise((res, rej) => {
       const s = document.createElement('script');
       s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      s.onload = () => res(window.Tesseract); s.onerror = () => { tessP = null; rej(new Error('স্ক্রিনশট পড়ার টুল লোড হয়নি — ইন্টারনেট দেখুন')); };
+      s.onload = () => res(window.Tesseract);
+      s.onerror = () => { // second source
+        const s2 = document.createElement('script'); s2.src = 'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js';
+        s2.onload = () => res(window.Tesseract); s2.onerror = () => { tessP = null; rej(new Error('tool')); };
+        document.head.appendChild(s2);
+      };
       document.head.appendChild(s);
     });
   }
@@ -124,22 +129,44 @@ export function parseText(raw, meta) {
   };
 }
 
-// One screenshot → fields { date, amount, trxId, payee, method, vendorId, note, dataUrl, via }
+// Same picture uploaded twice? (exact file fingerprint)
+export async function fileHash(file) {
+  try { const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return [...new Uint8Array(h)].slice(0, 12).map((x) => x.toString(16).padStart(2, '0')).join(''); } catch { return `${file.name}|${file.size}|${file.lastModified}`; }
+}
+const asDataUrl = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+
+// One screenshot → fields { date, amount, trxId, payee, method, vendorId, note, dataUrl, via }.
+// Never throws: if nothing can be read it returns { failed, reason } with the picture kept, so it can be typed by hand.
 export async function readShot(file, meta, onProgress) {
-  const dataUrl = await shrink(file);
+  let dataUrl = null;
+  try { dataUrl = await shrink(file); } catch { /* e.g. iPhone HEIC on a Windows PC */ }
+  if (!dataUrl && meta.ai && file.size < 4.5e6) { try { dataUrl = await asDataUrl(file); } catch { /* ignore */ } }
+  if (!dataUrl) return { failed: true, reason: 'এই ছবি খোলা যায়নি (HEIC?) — স্ক্রিনশটটা PNG/JPG হিসেবে দিন', dataUrl: null };
   if (meta.ai) {
-    const r = await post('/api/expense/scan', { dataUrl }).catch(() => ({ ai: false }));
-    if (r.ai) {
-      const v = matchVendor(`${r.payee || ''} ${r.note || ''}`, meta.vendors);
-      return { ...r, method: matchMethod(r.method || '', meta.methods) || r.method || '', vendorId: v ? v._id : '', dataUrl, via: 'AI' };
+    for (let t = 0; t < 2; t++) { // one retry when the AI is busy
+      const r = await post('/api/expense/scan', { dataUrl }).catch(() => null);
+      if (r && r.ai) {
+        const v = matchVendor(`${r.payee || ''} ${r.note || ''}`, meta.vendors);
+        return { ...r, method: matchMethod(r.method || '', meta.methods) || r.method || '', vendorId: v ? v._id : '', dataUrl, via: 'AI' };
+      }
+      if (r && r.ai === false && !r.busy) break;
     }
   }
-  const T = await loadTesseract();
-  const clean = await forOcr(file);
-  const { data } = await T.recognize(clean, 'eng', { logger: (m) => { if (m.status === 'recognizing text' && onProgress) onProgress(Math.round(m.progress * 100)); } });
-  const p = parseText(data.text || '', meta);
-  return { ids: idCandidates(data.text || ''), isPayment: !!(p.amount || p.trxId), date: p.date, amount: p.amount, trxId: p.trxId, payee: p.vendor ? p.vendor.name : p.payee, method: p.method, vendorId: p.vendor ? p.vendor._id : '', note: '', dataUrl, via: 'OCR' };
+  if (!/^data:image\/(png|jpe?g|webp)/.test(dataUrl)) return { failed: true, reason: 'AI পড়তে পারেনি — হাতে লিখুন', dataUrl };
+  try {
+    const T = await withTimeout(loadTesseract(), 20000, 'tool');
+    const clean = await forOcr(file).catch(() => dataUrl);
+    const { data } = await withTimeout(T.recognize(clean, 'eng', { logger: (m) => { if (m.status === 'recognizing text' && onProgress) onProgress(Math.round(m.progress * 100)); } }), 90000, 'slow');
+    const p = parseText(data.text || '', meta);
+    if (!p.amount && !p.trxId) return { failed: true, reason: 'লেখা পড়া গেল না — হাতে লিখুন', dataUrl, ids: idCandidates(data.text || ''), date: p.date, method: p.method };
+    return { ids: idCandidates(data.text || ''), isPayment: true, date: p.date, amount: p.amount, trxId: p.trxId, payee: p.vendor ? p.vendor.name : p.payee, method: p.method, vendorId: p.vendor ? p.vendor._id : '', note: '', dataUrl, via: 'স্ক্যান' };
+  } catch (e) {
+    return { failed: true, reason: e.message === 'tool' ? 'পড়ার টুল লোড হলো না (ইন্টারনেট ধীর) — হাতে লিখুন' : 'পড়তে বেশি সময় লাগছে — হাতে লিখুন', dataUrl };
+  }
 }
+// Pictures from a paste (Ctrl+V) or drop
+export const imagesFrom = (dt) => [...((dt && dt.files) || [])].filter((f) => /^image\//.test(f.type));
 
 // ---------- Excel / CSV ----------
 let xlsxP = null;

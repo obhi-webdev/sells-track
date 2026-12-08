@@ -8,7 +8,7 @@ export const S = {
 export async function api(method, path, body) {
   const r = await fetch(path, {
     method, credentials: 'same-origin',
-    headers: { 'x-mst': '1', ...(body ? { 'content-type': 'application/json' } : {}), ...(path.startsWith('/api/salary') && sessionStorage.getItem('mst.salaryKey') ? { 'x-salary-key': sessionStorage.getItem('mst.salaryKey') } : {}) },
+    headers: { 'x-mst': '1', ...(body ? { 'content-type': 'application/json' } : {}), ...(path.startsWith('/api/salary') && sessionStorage.getItem('mst.salaryKey') ? { 'x-salary-key': sessionStorage.getItem('mst.salaryKey') } : {}), ...(sessionStorage.getItem('mst.profitKey') && Number(sessionStorage.getItem('mst.profitUntil')) > Date.now() ? { 'x-profit-key': sessionStorage.getItem('mst.profitKey') } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   let data = null;
