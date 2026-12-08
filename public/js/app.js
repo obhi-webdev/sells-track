@@ -258,7 +258,8 @@ export async function render() {
   mountLeaderboard(document.getElementById('lbSide'));
 }
 
-window.addEventListener('hashchange', render);
+// New page → close any open pop-up (it would otherwise float over the next page)
+window.addEventListener('hashchange', () => { document.querySelectorAll('.overlay').forEach((o) => o.remove()); document.documentElement.classList.remove('noscroll'); render(); });
 // New notifications show up without a reload (every 60s while the tab is open and visible).
 setInterval(() => { if (S.user && !document.hidden && document.getElementById('alertBadge')) loadAlerts(); }, 60000);
 window.addEventListener('mst:refresh', () => { refreshLeaderboard(); render(); });

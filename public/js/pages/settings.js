@@ -92,6 +92,7 @@ export async function settingsPage(el) {
       <form id="co" class="form-grid" style="margin-top:10px">${[['name', 'নাম'], ['tagline', 'ট্যাগলাইন'], ['address', 'ঠিকানা'], ['phone', 'ফোন'], ['email', 'ইমেইল'], ['site', 'ওয়েবসাইট']].map(([k, l]) => `<label class="field">${l}<input name="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</form>
       <label class="field full" style="margin-top:12px">ইনভয়েসের শর্তাবলি <span class="hint">প্রতি লাইনে একটা শর্ত · **লেখা** দিলে বোল্ড হবে</span><textarea id="invTerms" rows="9">${esc(st.invoiceTerms || '')}</textarea></label>
       <button class="btn primary" data-act="saveCo" style="margin-top:12px">সেভ</button></div>
+    ${ceo ? `<div class="card span2" id="aiCard"><h2>${icon('spark', 'ico')} AI (Gemini)</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
     <div class="card span2" id="smsCard"><h2>${icon('send', 'ico')} SMS</h2><div class="small muted">লোড হচ্ছে…</div></div>
     <div class="card"><h2>${icon('lock', 'ico')} মাস লক</h2><p class="small muted">লক করা মাসে টিম আর এন্ট্রি বদলাতে পারবে না। PDF রিপোর্ট নেওয়ার আগে লক করুন।</p>
       ${recent.map((m) => { const closed = (months.find((x) => x._id === m) || {}).closed; return `<div class="list-item"><div class="grow">${monthName(m)}</div>${closed ? '<span class="chip">লক</span>' : ''}<button class="btn sm" data-act="${closed ? 'open' : 'close'}" data-m="${m}">${icon(closed ? 'unlock' : 'lock')} ${closed ? 'আনলক' : 'লক করুন'}</button></div>`; }).join('')}</div>
@@ -114,6 +115,7 @@ export async function settingsPage(el) {
     open: async (b) => { await post(`/api/months/${b.dataset.m}/open`); S.closedMonths = S.closedMonths.filter((x) => x !== b.dataset.m); window.dispatchEvent(new Event('mst:refresh')); },
   }, (root) => {
     if (ceo) smsSettings(root.querySelector('#smsCard'));
+    if (ceo) aiSettings(root.querySelector('#aiCard'));
     root.querySelectorAll('[data-seg] button').forEach((bt) => bt.addEventListener('click', () => {
       const g = bt.closest('[data-seg]'); g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === bt));
       cur[g.dataset.seg] = bt.dataset.v; applyPrefs({ ...cur, grad: cur.grad !== '0' });
@@ -142,6 +144,24 @@ export async function settingsPage(el) {
 // ---------- SMS gateway (CEO) ----------
 const PLACEHOLDERS = [['{name}', 'ক্লায়েন্টের নাম'], ['{amount}', 'টাকা'], ['{method}', 'মাধ্যম'], ['{trx}', '(TrxID: …)'], ['{invoice}', 'ইনভয়েস নং'], ['{due}', 'বাকি'], ['{total}', 'মোট'], ['{date}', 'তারিখ']];
 const smsParts = (t) => { const uni = /[^\x00-\x7F]/.test(t); const n = t.length; const one = uni ? 70 : 160; const multi = uni ? 67 : 153; return { n, uni, parts: n <= one ? 1 : Math.ceil(n / multi) }; };
+// Gemini key: the CEO copies it from aistudio.google.com and pastes it here (stored on the server, never shown again).
+async function aiSettings(box) {
+  const c = await get('/api/ai-key').catch(() => ({}));
+  box.innerHTML = `<h2>${icon('spark', 'ico')} AI (Gemini) — স্ক্রিনশট পড়া ও ভয়েস</h2>
+    <p class="small muted">${c.set ? `✓ চালু আছে <b>${esc(c.masked)}</b>${c.source === 'env' ? ' (Render থেকে)' : ''}` : 'এখনো দেওয়া হয়নি — মোবাইলে ভয়েস আর স্ক্রিনশট ঠিকমতো পড়তে এটা লাগবে।'}</p>
+    <ol class="small muted" style="margin:6px 0 12px 18px;padding:0"><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> খুলুন (Google দিয়ে লগইন)</li><li>key-এর পাশে কপি আইকনে চাপুন (না থাকলে "Create API key")</li><li>নিচে পেস্ট করে সেভ দিন — ঠিক key কিনা নিজে যাচাই করে নেবে</li></ol>
+    ${c.source === 'env' ? '' : `<div class="row"><input id="aiKey" type="password" autocomplete="off" placeholder="AIza…" style="max-width:360px"><button class="btn primary" data-ai="save">সেভ</button>${c.set ? '<button class="btn" data-ai="del">মুছুন</button>' : ''}</div>`}`;
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-ai]'); if (!b) return;
+    withBusy(b, async () => {
+      try {
+        if (b.dataset.ai === 'del') { if (!(await confirmBox('AI key মুছে ফেলবেন?'))) return; await put('/api/ai-key', { key: '' }); }
+        else { const k = box.querySelector('#aiKey').value.trim(); if (!k) return toast('key পেস্ট করুন', 'err'); await put('/api/ai-key', { key: k }); toast('AI চালু হয়েছে ✓', 'ok'); }
+        aiSettings(box);
+      } catch (err) { errToast(err); }
+    });
+  };
+}
 async function smsSettings(box) {
   if (!box) return;
   let c;

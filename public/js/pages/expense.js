@@ -568,7 +568,7 @@ function voiceEntry(m) {
   const SR0 = window.SpeechRecognition || window.webkitSpeechRecognition;
   const standalone = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const canRec = !!(m.audioAi && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-  const SR = SR0 && !(standalone && /iPhone|iPad|iPod/i.test(navigator.userAgent) && canRec) ? SR0 : null;
+  const SR = SR0 && !(standalone && /iPhone|iPad|iPod/i.test(navigator.userAgent)) ? SR0 : null; // iPhone home-screen app has it but it never starts
   let items = []; let rec = null; let listening = false;
   const catOpts = (sel) => m.categories.map((c) => `<option value="${c._id}" ${c._id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const nameOf = (list, id) => ((list || []).find((x) => x._id === id) || {}).name || '';
@@ -589,10 +589,11 @@ function voiceEntry(m) {
   modal({
     title: '🎤 ভয়েসে খরচ', wide: true,
     body: `<div class="stack">
-      <div class="vmic"><button type="button" class="vmic-btn" id="vMic" ${SR || canRec ? '' : 'disabled'}>🎤</button>
-        <div><b id="vState">${SR || canRec ? 'চাপ দিয়ে বলুন' : 'এই ফোনে মাইক চালু করা যায়নি — কিবোর্ডের 🎤 দিয়ে বলুন বা লিখুন'}</b>
+      <div class="vmic"><button type="button" class="vmic-btn" id="vMic">🎤</button>
+        <div><b id="vState">চাপ দিয়ে বলুন</b>
         <small>যেমন: "আজকে শপারজি থেকে ২০ হাজার টাকার ডলার নিলাম সিটি ব্যাংক থেকে"${m.ceo ? ', "রিজুকে স্যালারি দিলাম, মুগ্ধকে ১৮ হাজার টাকা স্যালারি দিলাম"' : ''}</small></div></div>
       <textarea id="vText" rows="3" placeholder="এখানে লেখা আসবে — চাইলে নিজেও লিখতে / ঠিক করতে পারেন"></textarea>
+      <div id="vTip" class="vtip hide">📱 <b>iPhone:</b> কিবোর্ডের নিচে 🎤 চাপুন (বাংলায় বলতে কিবোর্ডে বাংলা ভাষা যোগ করা থাকতে হবে)। <b>Android:</b> Gboard-এর 🎤 চাপুন। বলা শেষে <b>বুঝে নিন</b> চাপুন।</div>
       <div class="row"><button type="button" class="btn primary" id="vParse">${icon('spark')} বুঝে নিন</button><span class="small muted" id="vInfo"></span></div>
       <div id="vItems" class="vitems"></div></div>`,
     foot: '<button class="btn" data-close>বন্ধ</button><button class="btn primary" data-ok disabled>সব জমা দিন</button>',
@@ -608,7 +609,11 @@ function voiceEntry(m) {
         draw();
       };
       const startRec = async () => {
-        try { streamRef = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('মাইকের অনুমতি দিন (Settings → Safari/Chrome → Microphone)', 'err'); }
+        st.textContent = 'মাইক চালু হচ্ছে…';
+        try { streamRef = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (err) {
+          const denied = err && /NotAllowed|Permission|Security/i.test(err.name);
+          return keyboard(denied ? 'মাইকের অনুমতি বন্ধ — iPhone: Settings → Safari → Microphone → Allow। এখন কিবোর্ডের 🎤 দিয়ে বলুন' : 'মাইক পাওয়া যায়নি — কিবোর্ডের 🎤 দিয়ে বলুন');
+        }
         const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find((t) => window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
         recorder = new MediaRecorder(streamRef, type ? { mimeType: type } : undefined); chunks = [];
         recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -627,27 +632,30 @@ function voiceEntry(m) {
         recorder.start(); listening = true; mic.classList.add('on'); st.textContent = 'রেকর্ড হচ্ছে… শেষ হলে আবার চাপুন';
         setTimeout(() => { if (recorder && recorder.state === 'recording') { listening = false; mic.classList.remove('on'); recorder.stop(); } }, 90000);
       };
-      if (SR) {
-        mic.onclick = () => {
-          if (listening) return stop();
-          rec = new SR(); rec.lang = 'bn-BD'; rec.continuous = true; rec.interimResults = true;
-          const base = T.value ? T.value.trim() + ' ' : '';
-          rec.onresult = (e) => { if (!root.isConnected) return stop(); let fin = ''; let tmp = ''; for (let i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' '; else tmp += e.results[i][0].transcript; } T.value = (base + fin + tmp).trim(); };
-          rec.onerror = (e) => {
-            stop();
-            if (canRec && ['not-allowed', 'service-not-allowed', 'network', 'audio-capture', 'language-not-supported'].includes(e.error)) { toast('রেকর্ড করে AI দিয়ে বোঝার চেষ্টা করছি', ''); startRec(); return; }
-            if (e.error === 'not-allowed') toast('মাইকের অনুমতি দিন', 'err');
-          };
-          rec.onend = () => { if (listening) stop(); };
-          try { rec.start(); } catch { if (canRec) return startRec(); return; }
-          listening = true; mic.classList.add('on'); st.textContent = 'শুনছি… শেষ হলে আবার চাপুন';
-        };
-      } else if (canRec) {
-        mic.onclick = () => {
-          if (listening && recorder) { listening = false; mic.classList.remove('on'); recorder.stop(); return; }
-          startRec();
-        };
-      }
+      // One tap handler for every phone:
+      //  1) server AI key set → record audio and let Gemini listen (works on iPhone home-screen app too)
+      //  2) else browser speech-to-text, with a 3-second check that it really started
+      //  3) else / on failure → open the keyboard so its own 🎤 can be used
+      const keyboard = (why) => {
+        stop(); st.textContent = why || 'কিবোর্ডের 🎤 বাটন চেপে বলুন';
+        root.querySelector('#vTip').classList.remove('hide'); T.focus();
+      };
+      mic.onclick = () => {
+        if (listening) { if (recorder && recorder.state === 'recording') { listening = false; mic.classList.remove('on'); recorder.stop(); } else stop(); return; }
+        if (canRec) return startRec();
+        if (!SR) return keyboard(m.ceo ? 'এই ফোনে সরাসরি মাইক চলছে না — সেটিংসে AI key দিলে চলবে। এখন কিবোর্ডের 🎤 দিয়ে বলুন' : 'কিবোর্ডের 🎤 বাটন চেপে বলুন');
+        let started = false;
+        rec = new SR(); rec.lang = 'bn-BD'; rec.continuous = true; rec.interimResults = true;
+        const base = T.value ? T.value.trim() + ' ' : '';
+        rec.onstart = () => { started = true; };
+        rec.onaudiostart = () => { started = true; };
+        rec.onresult = (e) => { started = true; if (!root.isConnected) return stop(); let fin = ''; let tmp = ''; for (let i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' '; else tmp += e.results[i][0].transcript; } T.value = (base + fin + tmp).trim(); };
+        rec.onerror = (e) => { if (e.error === 'no-speech' || e.error === 'aborted') return stop(); keyboard(e.error === 'not-allowed' ? 'মাইকের অনুমতি বন্ধ — ফোনের Settings থেকে চালু করুন, অথবা কিবোর্ডের 🎤 দিয়ে বলুন' : 'মাইক চালু হলো না — কিবোর্ডের 🎤 দিয়ে বলুন'); };
+        rec.onend = () => { if (listening) stop(); };
+        try { rec.start(); } catch { return keyboard(); }
+        listening = true; mic.classList.add('on'); st.textContent = 'শুনছি… শেষ হলে আবার চাপুন';
+        setTimeout(() => { if (listening && !started) keyboard('এই ফোনের ব্রাউজার মাইক দিচ্ছে না — কিবোর্ডের 🎤 দিয়ে বলুন'); }, 3000);
+      };
       root.querySelector('#vParse').onclick = (ev) => withBusy(ev.target, async () => {
         stop(); const text = T.value.trim(); if (!text) return toast('কিছু বলুন বা লিখুন', 'err');
         let out = null;
