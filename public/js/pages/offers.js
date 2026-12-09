@@ -1,10 +1,10 @@
 // অফার — CEO-run challenges: list, detail with countdown, Option A/B, live board, incentives, rules and history.
-import { S, get, post, put, del, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, isCeo, isStaff, teamById, uploadImage } from '../ui.js';
+import { S, get, post, put, del, esc, tk, icon, ibox, rankBadge, mount, modal, confirmBox, toast, errToast, withBusy, isCeo, isStaff, teamById, uploadImage } from '../ui.js';
 import { getLive, dropLive, boardHtml, countdownHtml, startCountdowns, dhakaTime, stateOf, lakh, checkCelebrate } from '../offers.js';
 
-const STATE = { live: ['🔴 LIVE', 'live'], upcoming: ['⏳ আসছে', 'up'], ended: ['✔ শেষ', 'end'], cancelled: ['বাতিল', 'end'] };
+const STATE = { live: ['LIVE', 'live'], upcoming: ['আসছে', 'up'], ended: ['শেষ', 'end'], cancelled: ['বাতিল', 'end'] };
 const KIND = { daily: 'দৈনিক', weekly: 'সাপ্তাহিক', monthly: 'মাসিক', custom: 'কাস্টম' };
-const stateChip = (s) => `<span class="of-state ${STATE[s][1]}">${STATE[s][0]}</span>`;
+const stateChip = (s) => `<span class="of-state ${STATE[s][1]}"><i></i>${STATE[s][0]}</span>`;
 const reloadBoot = () => window.dispatchEvent(new Event('mst:offers'));
 
 export async function offersPage(el, { arg }) {
@@ -14,18 +14,18 @@ export async function offersPage(el, { arg }) {
   const order = { live: 0, upcoming: 1, ended: 2, cancelled: 3 };
   list.sort((a, b) => order[a.state] - order[b.state] || b.startAt.localeCompare(a.startAt));
   mount(el, `
-  <div class="page-head"><div><h1>🎁 অফার ও চ্যালেঞ্জ</h1><p>চলমান চ্যালেঞ্জ, নিয়ম, লাইভ রেজাল্ট আর আগের সব অফারের হিস্ট্রি</p></div>
+  <div class="page-head"><div><h1>অফার ও চ্যালেঞ্জ</h1><p>চলমান চ্যালেঞ্জ, নিয়ম, লাইভ রেজাল্ট আর আগের সব অফারের হিস্ট্রি</p></div>
     ${isCeo() ? `<button class="btn primary" data-act="new">${icon('plus')} নতুন অফার</button>` : ''}</div>
   ${list.length ? `<div class="of-list">${list.map((o) => `
     <a class="of-card ${o.state}" href="#/offers/${o._id}">
-      <div class="of-card-img">${o.poster ? `<img src="${esc(o.poster)}" alt="" loading="lazy">` : '<span>🔥</span>'}</div>
+      <div class="of-card-img">${o.poster ? `<img src="${esc(o.poster)}" alt="" loading="lazy">` : ibox('gift')}</div>
       <div class="of-card-b">
         <div class="row between">${stateChip(o.state)}<small class="faint">${KIND[o.kind] || ''}</small></div>
         <h3>${esc(o.title)}</h3>
         <small class="muted">${dhakaTime(o.startAt)} → ${dhakaTime(o.endAt)}</small>
         ${o.state === 'live' || o.state === 'upcoming' ? countdownHtml(o) : `<small class="muted">${o.option ? `Option ${o.option} · ` : ''}রেজাল্ট দেখুন →</small>`}
       </div>
-    </a>`).join('')}</div>` : `<div class="card empty"><div class="big">🎁</div>এখনো কোনো অফার নেই${isCeo() ? ' — "নতুন অফার" দিয়ে শুরু করুন' : ''}</div>`}`,
+    </a>`).join('')}</div>` : `<div class="card empty"><div class="big">${ibox('gift')}</div>এখনো কোনো অফার নেই${isCeo() ? ' — "নতুন অফার" দিয়ে শুরু করুন' : ''}</div>`}`,
   { new: () => offerForm(null) }, () => startCountdowns());
 }
 
@@ -39,7 +39,7 @@ async function offerDetail(el, id) {
   const tiersTable = (tiers, extra, unit = '৳') => `<table class="of-tbl"><tr><th>সেলস</th><th>বোনাস</th></tr>${tiers.map(([a, b]) => `<tr><td>${unit === '৳' ? tk(a) : a + ' জন'}</td><td><b>${tk(b)}</b></td></tr>`).join('')}${extra ? `<tr class="x"><td colspan="2">${extra}</td></tr>` : ''}</table>`;
   const lastA = R.A.tiers[R.A.tiers.length - 1]; const lastB = R.B.tiers[R.B.tiers.length - 1];
   const optCard = (k, title, tag, body, table) => `<div class="of-opt ${o.option === k ? 'on' : o.option ? 'off' : ''}" data-opt="${k}">
-      <div class="of-opt-h"><span class="of-opt-k">${k}</span><div><b>${title}</b><small>${tag}</small></div>${o.option === k ? '<span class="of-opt-ok">✓ বাছাই করা</span>' : ''}</div>
+      <div class="of-opt-h"><span class="of-opt-k">${k}</span><div><b>${title}</b><small>${tag}</small></div>${o.option === k ? `<span class="of-opt-ok">${icon('check', 'ico xs')} বাছাই করা</span>` : ''}</div>
       <p>${body}</p>${table}
       ${canPick && o.option !== k ? `<button class="btn ${o.option ? '' : 'primary'} sm" data-act="pick" data-k="${k}">Option ${k} বাছাই করুন</button>` : ''}
     </div>`;
@@ -60,52 +60,52 @@ async function offerDetail(el, id) {
   </div>
 
   <section class="of-sec">
-    <h2>${st === 'ended' ? '📊 ফাইনাল রেজাল্ট' : '📡 লাইভ স্কোরবোর্ড'} <small class="muted">${st === 'live' ? 'প্রতি ৩০ সেকেন্ডে আপডেট' : ''}</small></h2>
+    <h2>${st === 'ended' ? `${ibox('barChart', '#0F172A', 'sm')} ফাইনাল রেজাল্ট` : `${ibox('radio', '#DC2626', 'sm')} লাইভ স্কোরবোর্ড`} <small class="muted">${st === 'live' ? 'প্রতি ৩০ সেকেন্ডে আপডেট' : ''}</small></h2>
     <div class="card" id="ofBoard">${boardHtml(o, L)}</div>
   </section>
 
   <section class="of-sec">
-    <h2>🏆 সেলস চ্যালেঞ্জ — Option ${o.option || 'A / B'}</h2>
+    <h2>${ibox('award', '#D97706', 'sm')} সেলস চ্যালেঞ্জ — Option ${o.option || 'A / B'}</h2>
     ${!o.option ? `<p class="of-warn">${mine || isCeo() ? 'চার টিম আলোচনা করে একটা অপশন বাছাই করুন। <b>একবার বাছাই করলে পরিবর্তন করা যাবে না</b> — সবাই সেটা নিয়েই কাজ করবে।' : 'টিমগুলো এখনো অপশন বাছাই করেনি।'}</p>` : `<p class="muted small">Option ${o.option} বাছাই করেছে: <b>${esc(o.optionBy || '')}</b>${o.optionAt ? ` · ${dhakaTime(o.optionAt)}` : ''}${isCeo() ? ` · <a href="#" data-act="reset">রিসেট</a>` : ''}</p>`}
     <div class="of-opts">
-      ${optCard('A', 'United Team Challenge', '4 Teams. 1 Target. Unlimited Rewards.', `চার টিমের <b>মোট সেলস</b>-এর ওপর সম্মিলিত বোনাস। ন্যূনতম টার্গেট ${tk(R.A.tiers[0][0])}।`, tiersTable(R.A.tiers, `${tk(lastA[0])}-এর পর প্রতি পূর্ণ ${tk(R.A.stepEvery)}-এ +${tk(R.A.stepBonus)} 🔥`))}
-      ${optCard('B', 'Individual Team Challenge', 'Your Team. Your Target. Your Reward.', `প্রত্যেক টিম <b>নিজের সেলস</b> অনুযায়ী বোনাস পাবে। ন্যূনতম টার্গেট ${tk(R.B.tiers[0][0])}।`, tiersTable(R.B.tiers, `${tk(lastB[0])}-এর পর প্রতি পূর্ণ ${tk(R.B.stepEvery)}-এ +${tk(R.B.stepBonus)} 🔥`))}
+      ${optCard('A', 'United Team Challenge', '4 Teams. 1 Target. Unlimited Rewards.', `চার টিমের <b>মোট সেলস</b>-এর ওপর সম্মিলিত বোনাস। ন্যূনতম টার্গেট ${tk(R.A.tiers[0][0])}।`, tiersTable(R.A.tiers, `${tk(lastA[0])}-এর পর প্রতি পূর্ণ ${tk(R.A.stepEvery)}-এ +${tk(R.A.stepBonus)}`))}
+      ${optCard('B', 'Individual Team Challenge', 'Your Team. Your Target. Your Reward.', `প্রত্যেক টিম <b>নিজের সেলস</b> অনুযায়ী বোনাস পাবে। ন্যূনতম টার্গেট ${tk(R.B.tiers[0][0])}।`, tiersTable(R.B.tiers, `${tk(lastB[0])}-এর পর প্রতি পূর্ণ ${tk(R.B.stepEvery)}-এ +${tk(R.B.stepBonus)}`))}
     </div>
   </section>
 
   <section class="of-sec">
-    <h2>⚡ বাকি চ্যালেঞ্জ <small class="muted">ব্যক্তিগত ইনসেনটিভ</small></h2>
+    <h2>${ibox('zap', '#2563EB', 'sm')} বাকি চ্যালেঞ্জ <small class="muted">ব্যক্তিগত ইনসেনটিভ</small></h2>
     <div class="of-chs">
-      ${o.challenges.followup ? `<div class="of-ch c2"><span>🤝</span><b>ক্লায়েন্ট ফলো-আপ</b><em>প্রতি Valid ফলো-আপ ${tk(R.followup)}</em><small>পুরাতন/নিষ্ক্রিয় ক্লায়েন্টের সাথে অর্থবহ কথা — স্ক্রিনশট লিড রুম → ফলো-আপে জমা দিন</small><a class="btn sm" href="#/leads?tab=fu">ফলো-আপ জমা দিন →</a></div>` : ''}
-      ${o.challenges.lead ? `<div class="of-ch c3"><span>📲</span><b>লিড কালেকশন</b><em>${tk(R.lead.basic)} – ${tk(R.lead.link)} প্রতি লিড</em><small>নাম + ফোন + পেজের নাম = ${tk(R.lead.basic)} · সাথে Valid পেজ লিংক = ${tk(R.lead.link)}</small><a class="btn sm" href="#/leads">লিড যোগ করুন →</a></div>` : ''}
-      ${o.challenges.newClient ? `<div class="of-ch c4"><span>🎁</span><b>নতুন ক্লায়েন্ট বোনাস</b><em>${R.newClient.map(([n, b]) => `${n}জন ${tk(b)}`).join(' · ')}</em><small>সম্পূর্ণ নতুন ক্লায়েন্ট, Payment Received হতে হবে · Option A/B-এর অতিরিক্ত</small><a class="btn sm" href="#/sales">সেল যোগ করুন →</a></div>` : ''}
+      ${o.challenges.followup ? `<div class="of-ch c2">${ibox('chat', '#2563EB')}<b>ক্লায়েন্ট ফলো-আপ</b><em>প্রতি Valid ফলো-আপ ${tk(R.followup)}</em><small>পুরাতন/নিষ্ক্রিয় ক্লায়েন্টের সাথে অর্থবহ কথা — স্ক্রিনশট লিড রুম → ফলো-আপে জমা দিন</small><a class="btn sm" href="#/leads?tab=fu">ফলো-আপ জমা দিন →</a></div>` : ''}
+      ${o.challenges.lead ? `<div class="of-ch c3">${ibox('phone', '#16A34A')}<b>লিড কালেকশন</b><em>${tk(R.lead.basic)} – ${tk(R.lead.link)} প্রতি লিড</em><small>নাম + ফোন + পেজের নাম = ${tk(R.lead.basic)} · সাথে Valid পেজ লিংক = ${tk(R.lead.link)}</small><a class="btn sm" href="#/leads">লিড যোগ করুন →</a></div>` : ''}
+      ${o.challenges.newClient ? `<div class="of-ch c4">${ibox('userPlus', '#9333EA')}<b>নতুন ক্লায়েন্ট বোনাস</b><em>${R.newClient.map(([n, b]) => `${n}জন ${tk(b)}`).join(' · ')}</em><small>সম্পূর্ণ নতুন ক্লায়েন্ট, Payment Received হতে হবে · Option A/B-এর অতিরিক্ত</small><a class="btn sm" href="#/sales">সেল যোগ করুন →</a></div>` : ''}
     </div>
   </section>
 
   <section class="of-sec">
-    <h2>💰 ইনসেনটিভ — কে কত পেলেন</h2>
+    <h2>${ibox('banknote', '#16A34A', 'sm')} ইনসেনটিভ — কে কত পেলেন</h2>
     <div class="card of-people">${people.length ? `<table class="tbl"><thead><tr><th>নাম</th><th>লিড</th><th>ফলো-আপ</th><th>নতুন ক্লায়েন্ট</th><th class="num">মোট</th></tr></thead><tbody>
-      ${people.map((p, i) => `<tr class="${p.teamId === S.user.teamId ? 'me' : ''}"><td><span class="of-pr">${i < 3 && p.total ? ['🥇', '🥈', '🥉'][i] : ''}</span><b>${esc(p.name)}</b><small class="faint"> · ${esc((teamById(p.teamId).name || '').replace(/^Team\s+/i, ''))}</small></td>
-        <td>${p.leads}${p.leadsLink ? `<small class="faint"> (${p.leadsLink}🔗)</small>` : ''}<br><small class="good-t">${tk(p.leadTk)}</small></td>
-        <td>${p.fuValid}${p.fuPending ? `<small class="faint"> +${p.fuPending}⏳</small>` : ''}<br><small class="good-t">${tk(p.fuTk)}</small></td>
+      ${people.map((p, i) => `<tr class="${p.teamId === S.user.teamId ? 'me' : ''}"><td><span class="of-pr">${p.total ? rankBadge(i) : ''}</span><b>${esc(p.name)}</b><small class="faint"> · ${esc((teamById(p.teamId).name || '').replace(/^Team\s+/i, ''))}</small></td>
+        <td>${p.leads}${p.leadsLink ? `<small class="faint"> (${p.leadsLink} লিংক)</small>` : ''}<br><small class="good-t">${tk(p.leadTk)}</small></td>
+        <td>${p.fuValid}${p.fuPending ? `<small class="faint"> +${p.fuPending} বাকি</small>` : ''}<br><small class="good-t">${tk(p.fuTk)}</small></td>
         <td>${p.newClients}<br><small class="good-t">${tk(p.ncTk)}</small></td><td class="num"><b>${tk(p.total)}</b></td></tr>`).join('')}
-      </tbody></table><p class="small muted" style="padding:8px 4px 0">লিড/ফলো-আপ যোগ করার সময় "কে এনেছে" বাছাই করলে নামের পাশে হিসাব যায়। ⏳ = CEO যাচাই বাকি।</p>` : '<div class="empty">এখনো কোনো লিড, ফলো-আপ বা নতুন ক্লায়েন্ট নেই — শুরু করে দিন! 🚀</div>'}</div>
+      </tbody></table><p class="small muted" style="padding:8px 4px 0">লিড/ফলো-আপ যোগ করার সময় "কে এনেছে" বাছাই করলে নামের পাশে হিসাব যায়। "বাকি" = CEO যাচাই বাকি।</p>` : '<div class="empty">এখনো কোনো লিড, ফলো-আপ বা নতুন ক্লায়েন্ট নেই — শুরু করে দিন!</div>'}</div>
   </section>
 
-  ${L.newClients.count ? `<section class="of-sec"><h2>🆕 নতুন পেইড ক্লায়েন্ট (${L.newClients.count})</h2><div class="card of-nc">${L.newClients.list.map((c) => `<div><b>${esc(c.name)}</b><small>${esc((teamById(c.teamId).name || ''))}${c.memberName ? ' · ' + esc(c.memberName) : ''}</small></div>`).join('')}</div></section>` : ''}
+  ${L.newClients.count ? `<section class="of-sec"><h2>${ibox('userPlus', '#9333EA', 'sm')} নতুন পেইড ক্লায়েন্ট (${L.newClients.count})</h2><div class="card of-nc">${L.newClients.list.map((c) => `<div><b>${esc(c.name)}</b><small>${esc((teamById(c.teamId).name || ''))}${c.memberName ? ' · ' + esc(c.memberName) : ''}</small></div>`).join('')}</div></section>` : ''}
 
-  ${myLeads.length ? `<section class="of-sec"><h2>📲 এই চ্যালেঞ্জের লিড (${myLeads.length}) <small class="muted">${L.leads.valid} গণ্য · ${tk(L.leads.tk)}</small></h2>
+  ${myLeads.length ? `<section class="of-sec"><h2>${ibox('phone', '#16A34A', 'sm')} এই চ্যালেঞ্জের লিড (${myLeads.length}) <small class="muted">${L.leads.valid} গণ্য · ${tk(L.leads.tk)}</small></h2>
     <div class="card of-leads">${myLeads.map((r) => `<div class="of-lr ${r.ok ? '' : 'bad'}"><div class="grow"><b>${esc(r.name || '—')}</b> <small>${esc(r.phone || '')}</small><small class="faint">${esc(r.pageName || '')}${r.memberName ? ' · ' + esc(r.memberName) : ''}${isStaff() ? ' · ' + esc((teamById(r.teamId).name || '')) : ''}</small></div>
-      ${r.ok ? `<span class="of-pay">${r.link ? '🔗 ' : ''}${tk(r.pay)}</span>` : `<span class="of-why">${esc(r.why)}</span>`}
+      ${r.ok ? `<span class="of-pay">${r.link ? icon('link', 'ico xs') + ' ' : ''}${tk(r.pay)}</span>` : `<span class="of-why">${esc(r.why)}</span>`}
       ${isCeo() ? `<button class="btn sm ghost" data-act="leadToggle" data-id="${r._id}" data-inv="${r.why === 'CEO বাতিল করেছেন' ? '0' : '1'}">${r.why === 'CEO বাতিল করেছেন' ? 'ফেরত' : 'বাতিল'}</button>` : ''}</div>`).join('')}</div></section>` : ''}
 
-  ${o.details ? `<section class="of-sec"><h2>📜 বিস্তারিত নিয়ম</h2><div class="of-details">${renderDetails(o.details)}</div></section>` : ''}`;
+  ${o.details ? `<section class="of-sec"><h2>${ibox('rules', '#0891B2', 'sm')} বিস্তারিত নিয়ম</h2><div class="of-details">${renderDetails(o.details)}</div></section>` : ''}`;
 
   mount(el, html, {
     pick: async (b) => {
       const k = b.dataset.k;
       if (!await confirmBox(`<b>Option ${k}</b> বাছাই করবেন? ${isCeo() ? '' : 'একবার বাছাই করলে চ্যালেঞ্জ চলাকালীন আর পরিবর্তন করা যাবে না — সব টিম এটা নিয়েই কাজ করবে।'}`, `হ্যাঁ, Option ${k}`)) return;
-      await post(`/api/offers/${o._id}/option`, { option: k }); toast(`✅ Option ${k} বাছাই হয়েছে`, 'ok'); dropLive(o._id); window.dispatchEvent(new Event('hashchange'));
+      await post(`/api/offers/${o._id}/option`, { option: k }); toast(`Option ${k} বাছাই হয়েছে`, 'ok'); dropLive(o._id); window.dispatchEvent(new Event('hashchange'));
     },
     reset: async () => { if (!await confirmBox('অপশন রিসেট করবেন? টিমগুলো আবার বাছাই করতে পারবে।')) return; await post(`/api/offers/${o._id}/option`, { option: null }); dropLive(o._id); window.dispatchEvent(new Event('hashchange')); },
     edit: () => offerForm(o),
@@ -127,7 +127,10 @@ async function offerDetail(el, id) {
 
 // "## title / ### sub / > callout / - bullet / 1. step / **bold**" → colourful cards
 export function renderDetails(text) {
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const EMO = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
+  const inline = (s) => esc(String(s).replace(EMO, '').replace(/\s{2,}/g, ' ').trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const ICO = [['সেলস', 'award'], ['ফলো', 'chat'], ['লিড', 'phone'], ['ক্লায়েন্ট', 'userPlus'], ['শর্ত', 'rules'], ['FINAL', 'rocket']];
+  const COL = ['#FF5C00', '#2563EB', '#16A34A', '#9333EA', '#0891B2', '#DB2777'];
   const secs = String(text || '').split(/\n(?=## )/);
   return secs.map((sec, i) => {
     const lines = sec.split('\n');
@@ -145,7 +148,8 @@ export function renderDetails(text) {
       flush(); html += `<p>${inline(t)}</p>`;
     });
     flush();
-    return `<div class="of-dsec c${(i % 6) + 1}">${title ? `<h3>${inline(title)}</h3>` : ''}${html}</div>`;
+    const ic = (ICO.find(([k]) => title.includes(k)) || [0, 'list'])[1];
+    return `<div class="of-dsec c${(i % 6) + 1}">${title ? `<h3>${ibox(ic, COL[i % 6], 'sm')}<span>${inline(title)}</span></h3>` : ''}${html}</div>`;
   }).join('');
 }
 
@@ -163,7 +167,7 @@ async function offerForm(o) {
   const tomorrow = new Date(Date.now() + 6 * 36e5 + 864e5).toISOString().slice(0, 10);
   let poster = o ? o.poster || '' : '';
   modal({
-    title: o ? 'অফার এডিট' : '🎁 নতুন অফার', wide: true,
+    title: o ? 'অফার এডিট' : 'নতুন অফার', wide: true,
     body: `<form id="ofF" class="of-form">
       <div class="form-grid">
         <label class="field full">অফারের নাম<input name="title" value="${esc(o ? o.title : '')}" placeholder="যেমন 24 Hours Dhamaka Sales Challenge" required></label>
@@ -172,10 +176,10 @@ async function offerForm(o) {
         <label class="field">শুরু (বাংলাদেশ সময়)<input name="startAt" type="datetime-local" value="${o ? toLocal(o.startAt) : tomorrow + 'T00:00'}" required></label>
         <label class="field">শেষ (বাংলাদেশ সময়)<input name="endAt" type="datetime-local" value="${o ? toLocal(o.endAt) : ''}" required></label>
       </div>
-      <div class="of-f-poster"><div class="of-f-prev" id="ofPrev">${poster ? `<img src="${esc(poster)}">` : '🖼️'}</div>
+      <div class="of-f-poster"><div class="of-f-prev" id="ofPrev">${poster ? `<img src="${esc(poster)}">` : icon('image')}</div>
         <div><b>পোস্টার</b><p class="small muted">লগইন করলেই সবার সামনে পপ-আপে এই ছবিটা আসবে</p><label class="btn sm">${icon('plus')} ছবি বাছাই<input type="file" accept="image/*" id="ofPoster" hidden></label> ${poster ? '<button type="button" class="btn sm ghost" data-np>সরান</button>' : ''}</div></div>
       <div><b>অংশগ্রহণকারী টিম</b><div class="of-f-teams">${S.teams.filter((t) => t.active !== false && t.kind !== 'ceo').map((t) => `<label class="chip-check"><input type="checkbox" name="teamIds" value="${t._id}" ${teamsSel.has(t._id) ? 'checked' : ''}><span>${esc(t.name)}</span></label>`).join('')}</div></div>
-      <details class="of-f-rules" ${o ? '' : 'open'}><summary>💰 বোনাসের নিয়ম <small class="muted">— "টার্গেট=বোনাস" কমা দিয়ে</small></summary>
+      <details class="of-f-rules" ${o ? '' : 'open'}><summary>বোনাসের নিয়ম <small class="muted">— "টার্গেট=বোনাস" কমা দিয়ে</small></summary>
         <div class="form-grid">
           <label class="field full">Option A (চার টিম মিলে)<input name="aT" value="${tiersTxt(R.A.tiers)}"></label>
           <label class="field">শেষ ধাপের পর প্রতি (৳)<input name="aE" type="number" value="${R.A.stepEvery}"></label><label class="field">যোগ হবে (৳)<input name="aB" type="number" value="${R.A.stepBonus}"></label>
@@ -190,7 +194,7 @@ async function offerForm(o) {
         <textarea name="details" rows="10">${esc(o ? o.details || '' : tpl.details)}</textarea></label>
       <button type="button" class="sf-link" data-tpl>↺ ধামাকা টেমপ্লেটের নিয়ম বসান</button>
     </form>`,
-    foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>${o ? 'সেভ করুন' : '🚀 অফার চালু করুন'}</button>`,
+    foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>${o ? 'সেভ করুন' : 'অফার চালু করুন'}</button>`,
     onMount: (m, close) => {
       const f = m.querySelector('#ofF');
       const setEnd = () => {
@@ -206,7 +210,7 @@ async function offerForm(o) {
         try { toast('ছবি আপলোড হচ্ছে…'); poster = await uploadImage(await shrinkImg(file)); m.querySelector('#ofPrev').innerHTML = `<img src="${esc(poster)}">`; } catch (err) { errToast(err); }
       });
       m.addEventListener('click', (e) => {
-        if (e.target.closest('[data-np]')) { poster = ''; m.querySelector('#ofPrev').textContent = '🖼️'; }
+        if (e.target.closest('[data-np]')) { poster = ''; m.querySelector('#ofPrev').innerHTML = icon('image'); }
         if (e.target.closest('[data-tpl]')) f.details.value = tpl.details;
       });
       m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
@@ -218,7 +222,7 @@ async function offerForm(o) {
             rules: { A: { tiers: parseTiers(g('aT')), stepEvery: +g('aE'), stepBonus: +g('aB') }, B: { tiers: parseTiers(g('bT')), stepEvery: +g('bE'), stepBonus: +g('bB') }, followup: +g('fu'), lead: { basic: +g('lb'), link: +g('ll') }, newClient: parseTiers(g('nc')) },
           };
           const d = o ? await put('/api/offers/' + o._id, body) : await post('/api/offers', body);
-          toast(o ? 'সেভ হয়েছে' : '🎉 অফার তৈরি হয়েছে', 'ok'); close();
+          toast(o ? 'সেভ হয়েছে' : 'অফার তৈরি হয়েছে', 'ok'); close();
           dropLive(d._id); reloadBoot(); location.hash = '#/offers/' + d._id;
         } catch (err) { errToast(err); }
       });

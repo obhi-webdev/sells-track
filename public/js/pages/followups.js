@@ -1,12 +1,13 @@
 // Lead room → ফলো-আপ: staff upload conversation screenshots of old-client follow-ups.
 // The number is read from the picture (AI when a key is set, else on-device OCR), each one is saved
 // separately with its screenshot, and the CEO verifies them (valid → counts for the ৳ incentive).
-import { S, get, post, put, del, qs, esc, icon, mount, modal, confirmBox, toast, errToast, withBusy, isCeo, isStaff, teamById, dateFmt, timeAgo } from '../ui.js';
+import { S, get, post, put, del, qs, esc, icon, ibox, mount, modal, confirmBox, toast, errToast, withBusy, isCeo, isStaff, teamById, dateFmt, timeAgo } from '../ui.js';
 import { extractPhones, normPhone } from './leads.js';
 import { shrink } from './expense-scan.js';
 
-const CH = { whatsapp: ['💬', 'WhatsApp'], messenger: ['🔵', 'Messenger'], call: ['📞', 'কল'], other: ['💭', 'অন্যান্য'] };
-const ST = { pending: ['⏳ যাচাই বাকি', 'warn'], valid: ['✓ Valid', 'good'], invalid: ['✖ Invalid', 'bad'] };
+const CH = { whatsapp: ['whatsapp', 'WhatsApp'], messenger: ['chat', 'Messenger'], call: ['call', 'কল'], other: ['more', 'অন্যান্য'] };
+const chLabel = (k) => (CH[k] ? `${icon(CH[k][0], 'ico xs')} ${CH[k][1]}` : '');
+const ST = { pending: ['যাচাই বাকি', 'warn'], valid: ['Valid', 'good'], invalid: ['Invalid', 'bad'] };
 
 export function memberSelect(teamId, sel) {
   const list = S.members.filter((m) => m.teamId === teamId && m.active !== false);
@@ -53,18 +54,18 @@ export async function followupsPage(el, tabsHtml) {
   const counts = { all: list.length, pending: list.filter((f) => f.status === 'pending').length, valid: list.filter((f) => f.status === 'valid').length, invalid: list.filter((f) => f.status === 'invalid').length };
   const todayN = list.filter((f) => f.createdAt && new Date(Date.parse(f.createdAt) + 6 * 36e5).toISOString().slice(0, 10) === S.today).length;
   const html = `${tabsHtml}
-  <div class="page-head"><div><h1>🤝 ফলো-আপ</h1><p>পুরাতন / নিষ্ক্রিয় ক্লায়েন্টের সাথে কথার স্ক্রিনশট দিন — নাম্বার নিজে থেকে বের হয়ে আলাদা আলাদা সেভ হবে, CEO যাচাই করবেন</p></div>
-    ${canAdd ? `<button class="btn primary" data-act="add">📤 স্ক্রিনশট জমা দিন</button>` : ''}</div>
+  <div class="page-head"><div><h1>ফলো-আপ</h1><p>পুরাতন / নিষ্ক্রিয় ক্লায়েন্টের সাথে কথার স্ক্রিনশট দিন — নাম্বার নিজে থেকে বের হয়ে আলাদা আলাদা সেভ হবে, CEO যাচাই করবেন</p></div>
+    ${canAdd ? `<button class="btn primary" data-act="add">${icon('upload')} স্ক্রিনশট জমা দিন</button>` : ''}</div>
   <div class="lr-kpis">
     <div class="lr-kpi"><small>আজ জমা</small><b>${todayN}</b></div>
     <div class="lr-kpi warm"><small>যাচাই বাকি</small><b>${counts.pending}</b></div>
     <div class="lr-kpi won"><small>Valid</small><b>${counts.valid}</b></div>
     <div class="lr-kpi"><small>Invalid</small><b>${counts.invalid}</b></div>
   </div>
-  ${canAdd ? `<label class="fu-drop" id="fuDrop"><input type="file" accept="image/*" multiple hidden id="fuFiles"><span>📸</span><b>কনভারসেশনের স্ক্রিনশট এখানে ছাড়ুন, বেছে নিন বা Ctrl+V</b><small>WhatsApp / Messenger চ্যাট বা কল লগ — একসাথে অনেকগুলো দেওয়া যাবে</small></label>` : ''}
+  ${canAdd ? `<label class="fu-drop" id="fuDrop"><input type="file" accept="image/*" multiple hidden id="fuFiles">${ibox('image')}<b>কনভারসেশনের স্ক্রিনশট এখানে ছাড়ুন, বেছে নিন বা Ctrl+V</b><small>WhatsApp / Messenger চ্যাট বা কল লগ — একসাথে অনেকগুলো দেওয়া যাবে</small></label>` : ''}
   <div class="card lr-card">
     <div class="lr-tools"><div class="search grow">${icon('search')}<input id="fq" placeholder="নাম্বার বা নাম দিয়ে খুঁজুন"></div>
-      <div class="lr-tabs" id="ftabs">${[['', 'সব', counts.all], ['pending', '⏳ যাচাই বাকি', counts.pending], ['valid', '✓ Valid', counts.valid], ['invalid', '✖ Invalid', counts.invalid]].map(([k, l, n]) => `<button data-f="${k}" class="${k === (isCeo() && counts.pending ? 'pending' : '') ? 'on' : ''}">${l} <i>${n}</i></button>`).join('')}</div></div>
+      <div class="lr-tabs" id="ftabs">${[['', 'সব', counts.all], ['pending', 'যাচাই বাকি', counts.pending], ['valid', 'Valid', counts.valid], ['invalid', 'Invalid', counts.invalid]].map(([k, l, n]) => `<button data-f="${k}" class="${k === (isCeo() && counts.pending ? 'pending' : '') ? 'on' : ''}">${l} <i>${n}</i></button>`).join('')}</div></div>
     <div id="frows" class="fu-list"></div>
   </div>`;
   mount(el, html, { add: () => document.getElementById('fuFiles').click() }, (root) => {
@@ -73,15 +74,15 @@ export async function followupsPage(el, tabsHtml) {
       const s = q.value.trim().toLowerCase(); const sd = s.replace(/\D/g, '');
       const rows = list.filter((x) => (!f || x.status === f) && (!s || [x.name, x.pageName, x.note, x.memberName].join(' ').toLowerCase().includes(s) || (sd.length >= 3 && x.phone.replace(/\D/g, '').includes(sd))));
       box.innerHTML = rows.length ? rows.map((x) => `<div class="fu-row ${x.status}" data-id="${x._id}">
-          <button class="fu-thumb" data-shot="${x._id}" title="স্ক্রিনশট দেখুন">🖼️</button>
+          <button class="fu-thumb" data-shot="${x._id}" title="স্ক্রিনশট দেখুন">${icon('image')}</button>
           <div class="grow"><b>${esc(x.phone)}</b> ${x.name ? `<span class="muted">· ${esc(x.name)}</span>` : ''}
-            <small>${CH[x.channel] ? CH[x.channel].join(' ') : ''} · ${esc(x.memberName || x.byName || '')}${isStaff() ? ` · ${esc(x.teamName)}` : ''} · ${timeAgo(x.createdAt)}</small>
-            ${x.note || x.aiSummary ? `<p>${esc(x.note || x.aiSummary)}</p>` : ''}${x.aiTwoWay === false ? '<small class="fu-ai-warn">🤖 AI: ক্লায়েন্টের উত্তর তেমন দেখা যাচ্ছে না</small>' : ''}
+            <small>${chLabel(x.channel)} · ${esc(x.memberName || x.byName || '')}${isStaff() ? ` · ${esc(x.teamName)}` : ''} · ${timeAgo(x.createdAt)}</small>
+            ${x.note || x.aiSummary ? `<p>${esc(x.note || x.aiSummary)}</p>` : ''}${x.aiTwoWay === false ? `<small class="fu-ai-warn">${icon('alert', 'ico xs')} AI: ক্লায়েন্টের উত্তর তেমন দেখা যাচ্ছে না</small>` : ''}
             ${x.reviewNote ? `<small class="faint">CEO: ${esc(x.reviewNote)}</small>` : ''}</div>
           <span class="chip ${ST[x.status][1]}">${ST[x.status][0]}</span>
-          <div class="fu-acts">${isCeo() ? `<button class="btn sm ${x.status === 'valid' ? 'primary' : ''}" data-st="valid" title="Valid">✓</button><button class="btn sm ${x.status === 'invalid' ? 'danger' : ''}" data-st="invalid" title="Invalid">✖</button>` : ''}
+          <div class="fu-acts">${isCeo() ? `<button class="btn sm ${x.status === 'valid' ? 'primary' : ''}" data-st="valid" title="Valid">${icon('check')}</button><button class="btn sm ${x.status === 'invalid' ? 'danger' : ''}" data-st="invalid" title="Invalid">${icon('x')}</button>` : ''}
             ${(isCeo() || x.status === 'pending') && S.user.role !== 'accounts' ? `<button class="btn sm ghost icon" data-rm title="মুছুন">${icon('trash')}</button>` : ''}</div>
-        </div>`).join('') : `<div class="empty">${list.length ? 'এই ফিল্টারে কিছু নেই' : '📸 এখনো কোনো ফলো-আপ জমা হয়নি'}</div>`;
+        </div>`).join('') : `<div class="empty">${list.length ? 'এই ফিল্টারে কিছু নেই' : 'এখনো কোনো ফলো-আপ জমা হয়নি'}</div>`;
     };
     root.querySelector('#ftabs').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; root.querySelectorAll('#ftabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); });
     q.addEventListener('input', draw);
@@ -94,7 +95,7 @@ export async function followupsPage(el, tabsHtml) {
         const status = x.status === stb.dataset.st ? 'pending' : stb.dataset.st;
         let reviewNote = '';
         if (status === 'invalid') { reviewNote = prompt('কেন Invalid? (শুধু সালাম, উত্তর নেই, Active client…)') || ''; }
-        try { Object.assign(x, await put('/api/followups/' + x._id, { status, reviewNote })); toast(status === 'valid' ? '✓ Valid করা হয়েছে' : status === 'invalid' ? 'Invalid করা হয়েছে' : 'আবার যাচাই বাকি', 'ok'); draw(); } catch (err) { errToast(err); }
+        try { Object.assign(x, await put('/api/followups/' + x._id, { status, reviewNote })); toast(status === 'valid' ? 'Valid করা হয়েছে' : status === 'invalid' ? 'Invalid করা হয়েছে' : 'আবার যাচাই বাকি', 'ok'); draw(); } catch (err) { errToast(err); }
         return;
       }
       if (e.target.closest('[data-rm]')) { if (await confirmBox('এই ফলো-আপ মুছে ফেলবেন?')) { try { await del('/api/followups/' + x._id); list.splice(list.indexOf(x), 1); draw(); } catch (err) { errToast(err); } } }
@@ -121,13 +122,13 @@ function openUpload(files) {
   let teamId = isStaff() ? S.team || (S.teams.find((t) => t.kind === 'sales') || {})._id : S.user.teamId;
   const items = files.slice(0, 20).map((file, i) => ({ i, file, url: URL.createObjectURL(file), state: 'reading', step: 'অপেক্ষা…', phones: [], phone: '', name: '', pageName: '', channel: 'other', note: '', summary: '', twoWay: null }));
   const m = modal({
-    title: `📤 ফলো-আপ জমা (${items.length}টা স্ক্রিনশট)`, wide: true,
+    title: `ফলো-আপ জমা (${items.length}টা স্ক্রিনশট)`, wide: true,
     body: `<div class="fu-up">
       <div class="form-grid">
         ${isCeo() ? `<label class="field">টিম<select id="fuTeam">${S.teams.filter((t) => t.active !== false).map((t) => `<option value="${t._id}" ${t._id === teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
         <label class="field">কে ফলো-আপ করেছেন <span class="hint">ইনসেনটিভ এই নামে</span><select id="fuMem">${memberSelect(teamId)}</select></label>
       </div>
-      <p class="small muted">✅ Valid হতে হলে: সালাম দিয়ে শুরু, ক্লায়েন্টের সাথে অর্থবহ দুই দিকের কথা। শুধু Hi/সালাম বা উত্তর না পেলে Invalid। একই ক্লায়েন্ট একবারই গণ্য।</p>
+      <p class="small muted">Valid হতে হলে: সালাম দিয়ে শুরু, ক্লায়েন্টের সাথে অর্থবহ দুই দিকের কথা। শুধু Hi/সালাম বা উত্তর না পেলে Invalid। একই ক্লায়েন্ট একবারই গণ্য।</p>
       <div id="fuCards" class="fu-cards"></div>
     </div>`,
     foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" id="fuSave" disabled>সব জমা দিন</button>`,
@@ -141,20 +142,20 @@ function openUpload(files) {
   const card = (it) => `<div class="fu-card ${it.state}" data-i="${it.i}">
       <img src="${it.url}" alt="" data-zoom>
       <div class="fu-card-b">
-        ${it.state === 'reading' ? `<div class="fu-reading"><span class="spin"></span>${esc(it.step)}</div>` : it.state === 'done' ? `<div class="fu-done">✓ জমা হয়েছে</div>` : `
+        ${it.state === 'reading' ? `<div class="fu-reading"><span class="spin"></span>${esc(it.step)}</div>` : it.state === 'done' ? `<div class="fu-done">${icon('checkCircle')} জমা হয়েছে</div>` : `
         ${it.phones.length > 1 ? `<div class="fu-ph-pick">${it.phones.map((p) => `<button type="button" class="chip ${p === it.phone ? 'on' : ''}" data-ph="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
         <label class="field">ক্লায়েন্টের নাম্বার *<input data-k="phone" value="${esc(it.phone)}" inputmode="tel" placeholder="${it.phones.length ? '' : 'নাম্বার পাওয়া যায়নি — লিখে দিন'}"></label>
         <div class="form-grid">
           <label class="field">নাম<input data-k="name" value="${esc(it.name)}"></label>
-          <label class="field">মাধ্যম<select data-k="channel">${Object.entries(CH).map(([k, [e, l]]) => `<option value="${k}" ${it.channel === k ? 'selected' : ''}>${e} ${l}</option>`).join('')}</select></label>
+          <label class="field">মাধ্যম<select data-k="channel">${Object.entries(CH).map(([k, [, l]]) => `<option value="${k}" ${it.channel === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         </div>
         <label class="field">কী কথা হলো <span class="hint">সংক্ষেপে</span><textarea data-k="note" rows="2" placeholder="যেমন আগে Ads চালাতেন, বাজেট কম ছিল — নতুন প্যাকেজে আগ্রহী">${esc(it.note || it.summary)}</textarea></label>
-        ${it.twoWay === false ? '<small class="fu-ai-warn">🤖 AI: ক্লায়েন্টের উত্তর তেমন দেখা যাচ্ছে না — Invalid হতে পারে</small>' : ''}
-        ${it.err ? `<small class="fu-err">✖ ${esc(it.err)}</small>` : ''}
+        ${it.twoWay === false ? `<small class="fu-ai-warn">${icon('alert', 'ico xs')} AI: ক্লায়েন্টের উত্তর তেমন দেখা যাচ্ছে না — Invalid হতে পারে</small>` : ''}
+        ${it.err ? `<small class="fu-err">${esc(it.err)}</small>` : ''}
         <div class="row" style="gap:6px"><button type="button" class="btn sm primary" data-one>জমা দিন</button><button type="button" class="btn sm ghost" data-skip>বাদ দিন</button></div>`}
       </div></div>`;
   const paint = (it) => { const old = cards.querySelector(`[data-i="${it.i}"]`); const tmp = document.createElement('div'); tmp.innerHTML = card(it); if (old) old.replaceWith(tmp.firstElementChild); else cards.appendChild(tmp.firstElementChild); updSave(); };
-  const updSave = () => { const n = items.filter((x) => x.state === 'ready').length; save.disabled = !n; save.textContent = n ? `✓ ${n}টা জমা দিন` : 'সব জমা দিন'; };
+  const updSave = () => { const n = items.filter((x) => x.state === 'ready').length; save.disabled = !n; save.textContent = n ? `${n}টা জমা দিন` : 'সব জমা দিন'; };
   items.forEach(paint);
   cards.addEventListener('input', (e) => { const c = e.target.closest('[data-i]'); const k = e.target.dataset.k; if (c && k) items[c.dataset.i][k] = e.target.value; });
   cards.addEventListener('change', (e) => { const c = e.target.closest('[data-i]'); const k = e.target.dataset.k; if (c && k) items[c.dataset.i][k] = e.target.value; });
@@ -177,7 +178,7 @@ function openUpload(files) {
     if (!m.querySelector('#fuMem').value && !(await confirmBox('কে ফলো-আপ করেছেন বাছাই করা হয়নি — নাম ছাড়াই জমা দেবেন?', 'হ্যাঁ, জমা দিন'))) return;
     let ok = 0; for (const it of items.filter((x) => x.state === 'ready')) if (await submit(it)) ok++;
     const left = items.filter((x) => x.state === 'ready').length;
-    toast(`🎉 ${ok}টা ফলো-আপ জমা হয়েছে${left ? ` · ${left}টা ঠিক করতে হবে` : ''}`, ok ? 'ok' : 'err');
+    toast(`${ok}টা ফলো-আপ জমা হয়েছে${left ? ` · ${left}টা ঠিক করতে হবে` : ''}`, ok ? 'ok' : 'err');
     if (!left) { m.close(); window.dispatchEvent(new Event('mst:refresh')); }
   });
   m.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) setTimeout(() => window.dispatchEvent(new Event('mst:refresh')), 0); });

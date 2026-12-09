@@ -1411,3 +1411,37 @@ html.noscroll body { position: fixed; left: 0; right: 0; width: 100%; overflow: 
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: ofSpin .8s linear infinite; display: inline-block; }
 @keyframes ofSpin { to { transform: rotate(360deg); } }
 @media (max-width: 560px) { .fu-card { grid-template-columns: 84px minmax(0, 1fr); } .fu-card img { width: 84px; } .fu-row { flex-wrap: wrap; } .fu-acts { margin-left: auto; } .lr-switch { display: flex; } .lr-switch a { flex: 1; text-align: center; padding: 8px; } }
+
+/* v26b · professional icon set (replaces emoji in offers / follow-ups) */
+.ico.xs { width: 14px; height: 14px; vertical-align: -2px; }
+.ico.xl { width: 56px; height: 56px; }
+.ibx { --ic: var(--accent); display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; color: var(--ic); background: color-mix(in srgb, var(--ic) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--ic) 22%, transparent); }
+.ibx .ico { width: 20px; height: 20px; stroke-width: 2; }
+.ibx.sm { width: 30px; height: 30px; border-radius: 9px; vertical-align: middle; }
+.ibx.sm .ico { width: 16px; height: 16px; }
+.of-sec > h2 { align-items: center; }
+.of-stats .ibx { grid-row: span 2; }
+.of-ch .ibx { width: 46px; height: 46px; border-radius: 14px; margin-bottom: 4px; }
+.of-ch .ibx .ico { width: 22px; height: 22px; }
+.of-card-img .ibx { width: 64px; height: 64px; border-radius: 18px; } .of-card-img .ibx .ico { width: 30px; height: 30px; }
+.empty .big .ibx { width: 56px; height: 56px; border-radius: 16px; } .empty .big .ibx .ico { width: 26px; height: 26px; }
+.fu-drop .ibx { width: 52px; height: 52px; border-radius: 15px; margin-bottom: 4px; } .fu-drop .ibx .ico { width: 24px; height: 24px; }
+.fu-thumb { display: grid; place-items: center; color: var(--muted); } .fu-thumb .ico { width: 20px; height: 20px; }
+.fu-done { display: flex; align-items: center; gap: 6px; }
+.of-dsec h3 { display: flex; align-items: center; gap: 10px; }
+.of-f-prev .ico { width: 30px; height: 30px; color: var(--faint); }
+.of-pop-ph { display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; }
+.of-celeb-ic { width: 84px; height: 84px; margin: 0 auto 4px; border-radius: 24px; display: grid; place-items: center; color: #fff; background: linear-gradient(150deg, #FBBF24, #F97316); box-shadow: 0 14px 30px -10px rgba(249,115,22,.7); }
+.of-celeb-ic .ico { width: 44px; height: 44px; stroke-width: 1.8; }
+.of-lead, .of-opt-ok, .of-pick-note, .lf-pay em, .of-pay, .fu-ai-warn, .lr-switch a, .of-unit-h small, .of-race-h small, .of-next { display: inline-flex; align-items: center; gap: 5px; }
+.of-unit-h small, .of-race-h small { display: flex; }
+.lr-switch a .ico { width: 16px; height: 16px; }
+.of-state { display: inline-flex; align-items: center; gap: 6px; }
+.of-state i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.of-state.live i { animation: lbPulse 1.4s infinite; box-shadow: 0 0 0 0 rgba(239,68,68,.6); }
+/* rank badges */
+.rkb { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 800 .74rem/1 Inter, system-ui, sans-serif; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); }
+.rkb.r1 { color: #713F12; background: linear-gradient(145deg, #FDE68A, #F59E0B); border-color: #F59E0B; box-shadow: 0 2px 6px rgba(245,158,11,.45); }
+.rkb.r2 { color: #334155; background: linear-gradient(145deg, #F1F5F9, #94A3B8); border-color: #94A3B8; }
+.rkb.r3 { color: #fff; background: linear-gradient(145deg, #FDBA74, #C2410C); border-color: #C2410C; }
+.of-pr { width: 30px; }

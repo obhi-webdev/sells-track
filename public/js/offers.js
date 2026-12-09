@@ -1,5 +1,5 @@
 // Offers: shared pieces — live numbers cache, countdown, the live board, poster pop-up and the celebration.
-import { S, get, esc, tk, icon } from './ui.js';
+import { S, get, esc, tk, icon, ibox, rankBadge } from './ui.js';
 
 let skew = 0; // server clock − device clock
 const nowMs = () => Date.now() + skew;
@@ -36,7 +36,7 @@ export function countdownHtml(o, big = false) {
 function paintCd(el) {
   const st = Date.parse(el.dataset.cdStart); const en = Date.parse(el.dataset.cdEnd); const t = nowMs();
   const lab = el.querySelector('.of-cd-l'); const n = el.querySelector('.of-cd-n');
-  if (t >= en) { el.classList.add('done'); lab.textContent = 'অফার শেষ'; n.innerHTML = '<b class="of-cd-over">সময় শেষ ⏹</b>'; return false; }
+  if (t >= en) { el.classList.add('done'); lab.textContent = 'অফার শেষ'; n.innerHTML = '<b class="of-cd-over">সময় শেষ</b>'; return false; }
   const up = t < st; const x = splitTime(up ? st - t : en - t);
   lab.textContent = up ? 'শুরু হতে বাকি' : 'শেষ হতে বাকি';
   const box = (v, l) => `<span><b>${two(v)}</b><i>${l}</i></span>`;
@@ -60,27 +60,27 @@ export function boardHtml(o, L, { compact = false } = {}) {
   const showA = opt !== 'B'; const showB = opt !== 'A';
   const myTeam = S.user && S.user.teamId;
   const united = showA ? `<div class="of-unit ${opt === 'A' ? 'chosen' : ''}">
-      <div class="of-unit-h"><div><small>${opt === 'A' ? '✅ Option A · United' : 'Option A · চার টিম মিলে'}</small><b>${tk(L.combined)}</b></div>
+      <div class="of-unit-h"><div><small>${opt === 'A' ? `${icon('checkCircle', 'ico xs')} Option A · United` : 'Option A · চার টিম মিলে'}</small><b>${tk(L.combined)}</b></div>
         <div class="of-bonus"><small>বোনাস</small><b>${tk(L.A.bonus)}</b></div></div>
       <div class="of-track"><div class="of-fill" style="width:${Math.min(100, (L.combined / aMax) * 100)}%"></div>${tierMarks(R.A.tiers, aMax)}</div>
-      <p class="of-next">${L.A.next ? `🎯 আর <b>${tk(L.A.need)}</b> হলে বোনাস <b>${tk(L.A.next.bonus)}</b>` : ''}</p>
+      <p class="of-next">${L.A.next ? `${icon('target', 'ico xs')} আর <b>${tk(L.A.need)}</b> হলে বোনাস <b>${tk(L.A.next.bonus)}</b>` : ''}</p>
     </div>` : '';
   const race = showB ? `<div class="of-race ${opt === 'B' ? 'chosen' : ''}">
-      <div class="of-race-h"><small>${opt === 'B' ? '✅ Option B · টিম আলাদা' : 'Option B · টিম আলাদা'}</small>${L.leader ? `<span class="of-lead">👑 এগিয়ে: ${esc((L.teams.find((t) => t._id === L.leader) || {}).name || '')}</span>` : ''}</div>
+      <div class="of-race-h"><small>${opt === 'B' ? `${icon('checkCircle', 'ico xs')} Option B · টিম আলাদা` : 'Option B · টিম আলাদা'}</small>${L.leader ? `<span class="of-lead">${icon('crown', 'ico xs')} এগিয়ে: ${esc((L.teams.find((t) => t._id === L.leader) || {}).name || '')}</span>` : ''}</div>
       ${L.teams.map((t, i) => `<div class="of-lane ${t._id === myTeam ? 'me' : ''}" style="--c:${t.color}">
-        <span class="of-rank">${t.sales > 0 ? ['🥇', '🥈', '🥉'][i] || i + 1 : '·'}</span>
+        <span class="of-rank">${t.sales > 0 ? rankBadge(i) : '<span class="rkb">–</span>'}</span>
         <div class="of-lane-b"><div class="of-lane-t"><b>${esc(t.name.replace(/^Team\s+/i, ''))}</b><span>${tk(t.sales)}${t.b.bonus ? ` · <em>+${tk(t.b.bonus)}</em>` : ''}</span></div>
           <div class="of-track sm"><div class="of-fill" style="width:${Math.min(100, (t.sales / bMax) * 100)}%"></div>${tierMarks(R.B.tiers, bMax)}</div>
-          ${compact ? '' : `<small class="of-lane-n">${t.b.next ? `আর ${tk(t.b.need)} → ${tk(t.b.next.bonus)}` : ''}${t.newClients ? ` · 🆕 ${t.newClients} নতুন ক্লায়েন্ট` : ''}</small>`}
+          ${compact ? '' : `<small class="of-lane-n">${t.b.next ? `আর ${tk(t.b.need)} → ${tk(t.b.next.bonus)}` : ''}${t.newClients ? ` · ${t.newClients} নতুন ক্লায়েন্ট` : ''}</small>`}
         </div></div>`).join('')}
     </div>` : '';
   const stats = `<div class="of-stats">
-      <div><span>📲</span><b>${L.leads.valid}</b><small>লিড${L.leads.withLink ? ` · ${L.leads.withLink} লিংকসহ` : ''}</small></div>
-      <div><span>🤝</span><b>${L.followups.valid}${L.followups.pending ? `<em>+${L.followups.pending}</em>` : ''}</b><small>ফলো-আপ${L.followups.pending ? ' (যাচাই বাকি)' : ''}</small></div>
-      <div><span>🎁</span><b>${L.newClients.count}</b><small>নতুন পেইড ক্লায়েন্ট</small></div>
-      <div><span>🏆</span><b>${L.bonus.sales != null ? tk(L.bonus.sales) : '—'}</b><small>সেলস বোনাস</small></div>
+      <div>${ibox('phone', '#16A34A')}<b>${L.leads.valid}</b><small>লিড${L.leads.withLink ? ` · ${L.leads.withLink} লিংকসহ` : ''}</small></div>
+      <div>${ibox('chat', '#2563EB')}<b>${L.followups.valid}${L.followups.pending ? `<em>+${L.followups.pending}</em>` : ''}</b><small>ফলো-আপ${L.followups.pending ? ' (যাচাই বাকি)' : ''}</small></div>
+      <div>${ibox('userPlus', '#9333EA')}<b>${L.newClients.count}</b><small>নতুন পেইড ক্লায়েন্ট</small></div>
+      <div>${ibox('award', '#D97706')}<b>${L.bonus.sales != null ? tk(L.bonus.sales) : '—'}</b><small>সেলস বোনাস</small></div>
     </div>`;
-  return `${opt ? '' : `<div class="of-pick-note">⚠️ টিমগুলো এখনো Option A/B বাছাই করেনি — দুটোর হিসাবই দেখানো হচ্ছে</div>`}
+  return `${opt ? '' : `<div class="of-pick-note">${icon('alert', 'ico xs')} টিমগুলো এখনো Option A/B বাছাই করেনি — দুটোর হিসাবই দেখানো হচ্ছে</div>`}
     <div class="of-board ${showA && showB ? 'both' : ''}">${united}${race}</div>${stats}`;
 }
 
@@ -120,7 +120,7 @@ export function showOfferPopup(force = false) {
   ov.className = 'overlay of-pop-ov';
   ov.innerHTML = `<div class="of-pop" role="dialog" aria-label="${esc(o.title)}">
       <button class="of-pop-x" aria-label="বন্ধ">${icon('x')}</button>
-      <a href="#/offers/${o._id}" class="of-pop-img">${o.poster ? `<img src="${esc(o.poster)}" alt="${esc(o.title)}">` : `<div class="of-pop-ph">🔥<b>${esc(o.title)}</b></div>`}</a>
+      <a href="#/offers/${o._id}" class="of-pop-img">${o.poster ? `<img src="${esc(o.poster)}" alt="${esc(o.title)}">` : `<div class="of-pop-ph">${icon('gift', 'ico xl')}<b>${esc(o.title)}</b></div>`}</a>
       <div class="of-pop-foot">${countdownHtml(o)}<a class="btn primary" href="#/offers/${o._id}">চ্যালেঞ্জ দেখুন →</a></div>
     </div>`;
   const close = () => { ov.remove(); if (pendingCeleb) { const [m, c] = pendingCeleb; pendingCeleb = null; setTimeout(() => celebrate(m, c), 250); } };
@@ -133,13 +133,13 @@ function milestones(L) {
   const out = [];
   const R = L.rules;
   if (L.option !== 'B') {
-    R.A.tiers.forEach(([at, b]) => { if (L.combined >= at) out.push({ key: 'A' + at, big: true, title: `${lakh(at)} ছুঁয়েছে! 🎉`, text: `চার টিম মিলে ${tk(L.combined)} — United বোনাস ${tk(b)} আনলক` }); });
+    R.A.tiers.forEach(([at, b]) => { if (L.combined >= at) out.push({ key: 'A' + at, big: true, title: `${lakh(at)} ছুঁয়েছে!`, text: `চার টিম মিলে ${tk(L.combined)} — United বোনাস ${tk(b)} আনলক` }); });
     const last = R.A.tiers[R.A.tiers.length - 1];
-    if (last && L.combined >= last[0] + 50000) { const k = Math.floor((L.combined - last[0]) / 50000); out.push({ key: 'A+' + k, big: true, title: `${lakh(last[0] + k * 50000)}! 🚀`, text: `United বোনাস এখন ${tk(L.A.bonus)}` }); }
+    if (last && L.combined >= last[0] + 50000) { const k = Math.floor((L.combined - last[0]) / 50000); out.push({ key: 'A+' + k, big: true, title: `${lakh(last[0] + k * 50000)} পার!`, text: `United বোনাস এখন ${tk(L.A.bonus)}` }); }
   }
   if (L.option !== 'A') {
     L.teams.forEach((t) => {
-      R.B.tiers.forEach(([at, b]) => { if (t.sales >= at) out.push({ key: 'B' + t._id + at, big: at >= R.B.tiers[R.B.tiers.length - 1][0], title: `${t.name} — ${lakh(at)}! 🔥`, text: `টিম বোনাস ${tk(b)} আনলক`, color: t.color }); });
+      R.B.tiers.forEach(([at, b]) => { if (t.sales >= at) out.push({ key: 'B' + t._id + at, big: at >= R.B.tiers[R.B.tiers.length - 1][0], title: `${t.name} — ${lakh(at)}!`, text: `টিম বোনাস ${tk(b)} আনলক`, color: t.color }); });
     });
   }
   return out;
@@ -162,7 +162,7 @@ export function celebrate(m, count = 1) {
   if (document.querySelector('.of-pop-ov')) { pendingCeleb = [m, count]; return; } // after the poster is closed
   const wrap = document.createElement('div');
   wrap.className = 'of-celeb';
-  wrap.innerHTML = `<canvas></canvas><div class="of-celeb-card" style="${m.color ? `--c:${m.color}` : ''}"><div class="of-celeb-ic">🏆</div><h2>${esc(m.title)}</h2><p>${esc(m.text)}</p>${count > 1 ? `<small>আরও ${count - 1}টা মাইলস্টোন পার হয়েছে</small>` : ''}<button class="btn primary">দারুণ! 🎉</button></div>`;
+  wrap.innerHTML = `<canvas></canvas><div class="of-celeb-card" style="${m.color ? `--c:${m.color}` : ''}"><div class="of-celeb-ic">${icon('award')}</div><h2>${esc(m.title)}</h2><p>${esc(m.text)}</p>${count > 1 ? `<small>আরও ${count - 1}টা মাইলস্টোন পার হয়েছে</small>` : ''}<button class="btn primary">দারুণ!</button></div>`;
   document.body.appendChild(wrap);
   if (navigator.vibrate) try { navigator.vibrate([80, 60, 120]); } catch { /* ignore */ }
   const cv = wrap.querySelector('canvas'); const ctx = cv.getContext('2d');

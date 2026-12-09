@@ -62,7 +62,7 @@ async function readImage(file, onProgress) {
 }
 
 // ======================= PAGE =======================
-export const roomTabs = (on) => `<div class="lr-switch"><a href="#/leads" class="${on === 'leads' ? 'on' : ''}">📋 লিড</a><a href="#/leads?tab=fu" class="${on === 'fu' ? 'on' : ''}">🤝 ফলো-আপ <small>স্ক্রিনশট</small></a></div>`;
+export const roomTabs = (on) => `<div class="lr-switch"><a href="#/leads" class="${on === 'leads' ? 'on' : ''}">${icon('list')} লিড</a><a href="#/leads?tab=fu" class="${on === 'fu' ? 'on' : ''}">${icon('chat')} ফলো-আপ</a></div>`;
 const linkOk = (v) => /^(https?:\/\/)?(www\.|m\.|web\.|business\.)?(facebook\.com|fb\.com|fb\.me|fb\.watch|instagram\.com)\/\S{2,}/i.test(String(v || '').trim());
 const leadPay = (l) => (l.name && l.phone && (l.pageName || l.pageLink) ? (linkOk(l.pageLink) ? 2 : 1) : 0);
 export async function leadsPage(el, { query = {} } = {}) {
@@ -118,7 +118,7 @@ export async function leadsPage(el, { query = {} } = {}) {
         return `<div class="lr-row" data-open="${l._id}">
           <div class="lr-who">
             <span class="lr-av" style="--c:${c}">${l.name ? esc(l.name.trim()[0].toUpperCase()) : '📞'}</span>
-            <div class="grow"><b>${esc(l.phone || l.name || l.pageName)}</b><small>${esc([l.phone ? l.name : '', l.pageName, l.service].filter(Boolean).join(' · ') || 'নাম/সার্ভিস যোগ করা হয়নি')}${l.pageLink ? ' 🔗' : ''}</small></div>
+            <div class="grow"><b>${esc(l.phone || l.name || l.pageName)}</b><small>${esc([l.phone ? l.name : '', l.pageName, l.service].filter(Boolean).join(' · ') || 'নাম/সার্ভিস যোগ করা হয়নি')}</small></div>
           </div>
           <div class="lr-talk">${last ? `<small>💬 ${ago(last.date || last.at)}</small><span>${esc(last.text)}</span>` : `<small class="faint">এখনো কথা লেখা হয়নি</small>`}</div>
           <div class="lr-meta">
@@ -283,7 +283,7 @@ function openLead(l) {
       </div>
       <div class="ld-info">
         <div><small>নাম</small><b>${esc(l.name || '—')}</b></div>
-        <div><small>পেজ</small><b>${esc(l.pageName || '—')}${l.pageLink ? ` <a href="${esc(l.pageLink)}" target="_blank" rel="noopener">🔗 খুলুন</a>` : ''}</b></div>
+        <div><small>পেজ</small><b>${esc(l.pageName || '—')}${l.pageLink ? ` <a href="${esc(l.pageLink)}" target="_blank" rel="noopener">খুলুন ↗</a>` : ''}</b></div>
         ${l.memberId ? `<div><small>সংগ্রহ করেছেন</small><b>${esc((S.members.find((x) => x._id === l.memberId) || {}).name || '')}</b></div>` : ''}
         <div><small>সার্ভিস</small><b>${esc(l.service || '—')}</b></div>
         <div><small>লিড এসেছে</small><b>${dateFmt((l.createdAt || '').slice(0, 10))}</b></div>
@@ -334,7 +334,7 @@ function openLead(l) {
 function leadForm(l) {
   const teamOf = () => (l ? l.teamId : isCeo() ? (document.querySelector('#lf [name=teamId]') || {}).value || S.team || (S.teams.find((t) => t.kind === 'ceo') || {})._id : S.user.teamId);
   modal({
-    title: l ? 'লিড এডিট' : '📲 নতুন লিড',
+    title: l ? 'লিড এডিট' : 'নতুন লিড',
     body: `<form id="lf" class="lf">
       ${!l && isCeo() ? `<label class="field">টিম<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
       <div class="lf-main">
@@ -361,14 +361,14 @@ function leadForm(l) {
     foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>`,
     onMount: (m, close) => {
       m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
-        try { const d = formData(m.querySelector('#lf')); rememberMember(d.memberId); if (l) await put('/api/leads/' + l._id, d); else await post('/api/leads', d); toast(l ? 'সেভ হয়েছে' : `✓ লিড যোগ হয়েছে${leadPay(d) ? ` · ৳${leadPay(d)} ইনসেনটিভ লিড` : ''}`, 'ok'); close(); refresh(); } catch (err) { errToast(err); }
+        try { const d = formData(m.querySelector('#lf')); rememberMember(d.memberId); if (l) await put('/api/leads/' + l._id, d); else await post('/api/leads', d); toast(l ? 'সেভ হয়েছে' : `লিড যোগ হয়েছে${leadPay(d) ? ` · ৳${leadPay(d)} ইনসেনটিভ লিড` : ''}`, 'ok'); close(); refresh(); } catch (err) { errToast(err); }
       });
       const f = m.querySelector('#lf');
       const hint = () => {
         const d = formData(f); const p = leadPay(d);
-        m.querySelector('#lfPay').innerHTML = p ? `<em class="${p === 2 ? 'gold' : ''}">${p === 2 ? '🔗 প্রিমিয়াম লিড · ৳২' : '✓ ভ্যালিড লিড · ৳১'}</em>` : '<em class="no">অসম্পূর্ণ</em>';
+        m.querySelector('#lfPay').innerHTML = p ? `<em class="${p === 2 ? 'gold' : ''}">${p === 2 ? `${icon('link', 'ico xs')} প্রিমিয়াম লিড · ৳২` : `${icon('check', 'ico xs')} ভ্যালিড লিড · ৳১`}</em>` : '<em class="no">অসম্পূর্ণ</em>';
         const miss = [!d.name && 'নাম', !d.phone && 'ফোন', !d.pageName && !d.pageLink && 'পেজের নাম'].filter(Boolean);
-        m.querySelector('#lfHint').textContent = miss.length ? `ইনসেনটিভের জন্য বাকি: ${miss.join(', ')}` : d.pageLink && !linkOk(d.pageLink) ? '⚠️ পেজ লিংকটা ঠিক মনে হচ্ছে না — facebook.com/… দিন' : !d.pageLink ? 'পেজ লিংক দিলে ৳২ পাবেন' : '';
+        m.querySelector('#lfHint').textContent = miss.length ? `ইনসেনটিভের জন্য বাকি: ${miss.join(', ')}` : d.pageLink && !linkOk(d.pageLink) ? 'পেজ লিংকটা ঠিক মনে হচ্ছে না — facebook.com/… দিন' : !d.pageLink ? 'পেজ লিংক দিলে ৳২ পাবেন' : '';
       };
       f.addEventListener('input', hint); hint();
       const ts = f.querySelector('[name=teamId]'); if (ts) ts.addEventListener('change', () => { f.querySelector('#lfMem').innerHTML = memberSelect(ts.value); });
