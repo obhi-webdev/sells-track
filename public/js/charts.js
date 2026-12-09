@@ -11,7 +11,13 @@ function niceMax(v) {
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
 }
 
-let tipEl;
+let tipEl; let tipTimer;
+const NO_HOVER = window.matchMedia && matchMedia('(hover: none)').matches; // phones fake mouse events after a tap
+// Any scroll, page change or tap elsewhere hides the bubble (it used to stay stuck on the screen while scrolling).
+const hideTip = () => { if (tipEl) tipEl.style.display = 'none'; };
+window.addEventListener('scroll', hideTip, { passive: true, capture: true });
+window.addEventListener('hashchange', hideTip);
+document.addEventListener('touchstart', (e) => { if (!e.target.closest || !e.target.closest('[data-tip]')) hideTip(); }, { passive: true });
 function tip(e, html) {
   if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'chart-tip'; document.body.appendChild(tipEl); }
   if (!html) { tipEl.style.display = 'none'; return; }
@@ -45,9 +51,18 @@ export function wireCharts(root) {
 function bindTips(root) {
   root.querySelectorAll('[data-tip]').forEach((el) => {
     if (el._tip) return; el._tip = 1;
-    el.addEventListener('mousemove', (e) => tip(e, el.dataset.tip));
-    el.addEventListener('mouseleave', (e) => tip(e, null));
-    el.addEventListener('touchstart', (e) => tip(e.touches[0], el.dataset.tip), { passive: true });
+    if (!NO_HOVER) {
+      el.addEventListener('mousemove', (e) => tip(e, el.dataset.tip));
+      el.addEventListener('mouseleave', (e) => tip(e, null));
+    }
+    // Phones: show only on a real tap (not while scrolling), and hide again by itself.
+    el.addEventListener('touchstart', (e) => { el._t = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+    el.addEventListener('touchmove', () => { el._t = null; }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      const t = el._t; el._t = null; if (!t) return;
+      const c = e.changedTouches[0]; if (Math.abs(c.clientX - t.x) > 8 || Math.abs(c.clientY - t.y) > 8) return;
+      tip(c, el.dataset.tip); clearTimeout(tipTimer); tipTimer = setTimeout(() => tip(null, null), 2500);
+    }, { passive: true });
   });
 }
 
