@@ -92,6 +92,7 @@ export async function settingsPage(el) {
       <form id="co" class="form-grid" style="margin-top:10px">${[['name', 'নাম'], ['tagline', 'ট্যাগলাইন'], ['address', 'ঠিকানা'], ['phone', 'ফোন'], ['email', 'ইমেইল'], ['site', 'ওয়েবসাইট']].map(([k, l]) => `<label class="field">${l}<input name="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</form>
       <label class="field full" style="margin-top:12px">ইনভয়েসের শর্তাবলি <span class="hint">প্রতি লাইনে একটা শর্ত · **লেখা** দিলে বোল্ড হবে</span><textarea id="invTerms" rows="9">${esc(st.invoiceTerms || '')}</textarea></label>
       <button class="btn primary" data-act="saveCo" style="margin-top:12px">সেভ</button></div>
+    ${ceo ? `<div class="card span2" id="ntCard"><h2>${icon('send', 'ico')} টিমকে SMS নোটিফিকেশন</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
     ${ceo ? `<div class="card span2" id="dsCard"><h2>${icon('clock', 'ico')} প্রতিদিনের সারাংশ SMS</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
     ${ceo ? `<div class="card span2" id="aiCard"><h2>${icon('spark', 'ico')} AI (Gemini)</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
     <div class="card span2" id="smsCard"><h2>${icon('send', 'ico')} SMS</h2><div class="small muted">লোড হচ্ছে…</div></div>
@@ -118,6 +119,7 @@ export async function settingsPage(el) {
     if (ceo) smsSettings(root.querySelector('#smsCard'));
     if (ceo) aiSettings(root.querySelector('#aiCard'));
     if (ceo) dailySmsSettings(root.querySelector('#dsCard'));
+    if (ceo) notifySettings(root.querySelector('#ntCard'));
     if (ceo) backupSettings(root.querySelector('#bkCard'));
     root.querySelectorAll('[data-seg] button').forEach((bt) => bt.addEventListener('click', () => {
       const g = bt.closest('[data-seg]'); g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === bt));
@@ -161,6 +163,46 @@ async function aiSettings(box) {
         if (b.dataset.ai === 'del') { if (!(await confirmBox('AI key মুছে ফেলবেন?'))) return; await put('/api/ai-key', { key: '' }); }
         else { const k = box.querySelector('#aiKey').value.trim(); if (!k) return toast('key পেস্ট করুন', 'err'); await put('/api/ai-key', { key: k }); toast('AI চালু হয়েছে ✓', 'ok'); }
         aiSettings(box);
+      } catch (err) { errToast(err); }
+    });
+  };
+}
+// ---------- team SMS notifications ----------
+async function notifySettings(box) {
+  if (!box) return;
+  let c; try { c = await get('/api/notify'); } catch (e) { box.innerHTML = `<div class="small muted">${esc(e.message)}</div>`; return; }
+  const teams = S.teams.filter((t) => t.active !== false && t.kind !== 'ceo');
+  const missing = c.members.filter((m) => !m.phone).length;
+  box.innerHTML = `<h2>${icon('send', 'ico')} টিমকে SMS নোটিফিকেশন</h2>
+    <p class="small muted">টাস্ক বা নোট দিলে সেই টিমের সবার ফোনে ছোট একটা SMS যাবে, আর অফার চললে সকালে সবার ফোনে স্বাগতম SMS।${c.smsReady ? '' : ' <b style="color:var(--bad)">উপরের SMS এখনো চালু নেই — আগে ওটা চালু করুন।</b>'}</p>
+    <div class="nt-sw">
+      <label class="switch"><input type="checkbox" id="ntTask" ${c.taskSms ? 'checked' : ''}><span></span><b>টাস্ক / নোট দিলে SMS</b></label>
+      <label class="switch"><input type="checkbox" id="ntOffer" ${c.offerSms ? 'checked' : ''}><span></span><b>অফারের স্বাগতম SMS</b></label>
+      <label class="field" style="max-width:170px">স্বাগতম SMS-এর সময়<input id="ntTime" type="time" value="${esc(c.offerTime)}"></label>
+    </div>
+    <h3 class="nt-h">মেম্বারদের ফোন নাম্বার ${missing ? `<span class="chip warn">${missing}জনের নাম্বার নেই</span>` : '<span class="chip good">সবার আছে</span>'}</h3>
+    <div class="nt-phones">${teams.map((t) => { const ms = c.members.filter((m) => m.teamId === t._id); return ms.length ? `<div class="nt-team"><b style="color:${t.color || 'inherit'}">${esc(t.name)}</b>${ms.map((m) => `<label><span>${esc(m.name)}</span><input data-mid="${m._id}" value="${esc(m.phone)}" inputmode="tel" placeholder="01XXXXXXXXX"></label>`).join('')}</div>` : ''; }).join('')}
+      <div class="nt-team"><b>Accounts</b><label><span>Accounts</span><input id="ntAcc" value="${esc(c.accountsPhone || '')}" inputmode="tel" placeholder="01XXXXXXXXX"></label></div></div>
+    <details class="small" style="margin-top:10px"><summary>SMS-এর লেখা বদলান</summary>
+      <p class="muted" style="margin:6px 0">{title} = টাস্ক/অফারের নাম, {link} = সফটওয়্যারের ঠিকানা</p>
+      <div class="form-grid">
+        <label class="field full">টাস্ক<textarea id="ntT1" rows="2">${esc(c.taskTpl)}</textarea></label>
+        <label class="field full">নোট<textarea id="ntT2" rows="2">${esc(c.noteTpl)}</textarea></label>
+        <label class="field full">অফার<textarea id="ntT3" rows="2">${esc(c.offerTpl)}</textarea></label>
+        <label class="field">সফটওয়্যারের ঠিকানা ({link})<input id="ntUrl" value="${esc(c.appUrl)}"></label>
+      </div></details>
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-nt="save">সেভ করুন</button></div>`;
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-nt]'); if (!b) return;
+    withBusy(b, async () => {
+      try {
+        const v = (id) => box.querySelector(id).value;
+        const r = await put('/api/notify', {
+          taskSms: box.querySelector('#ntTask').checked, offerSms: box.querySelector('#ntOffer').checked, offerTime: v('#ntTime'), accountsPhone: v('#ntAcc'), appUrl: v('#ntUrl'),
+          taskTpl: v('#ntT1'), noteTpl: v('#ntT2'), offerTpl: v('#ntT3'),
+          phones: [...box.querySelectorAll('[data-mid]')].map((i) => ({ _id: i.dataset.mid, phone: i.value.trim() })),
+        });
+        toast(`সেভ হয়েছে${r.phonesUpdated ? ` · ${r.phonesUpdated}জনের নাম্বার আপডেট` : ''}`, 'ok'); notifySettings(box);
       } catch (err) { errToast(err); }
     });
   };
@@ -266,10 +308,13 @@ async function dailySmsSettings(box) {
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-ds="save">সেভ করুন</button><button class="btn" data-ds="test">এখনই একটা টেস্ট SMS পাঠান</button></div>
     <details class="small muted" style="margin-top:10px"><summary>সার্ভার ঘুমিয়ে থাকলেও যেন SMS যায় (ঐচ্ছিক)</summary>
       <p style="margin:6px 0">Render-এর ফ্রি প্ল্যানে কেউ ব্যবহার না করলে সার্ভার ঘুমিয়ে যায়, তখন রাতের SMS মিস হতে পারে। নিশ্চিত হতে <a href="https://cron-job.org" target="_blank" rel="noopener">cron-job.org</a>-এ ফ্রি অ্যাকাউন্ট খুলে প্রতিদিন ${esc(c.time || '23:58')}-এ (Asia/Dhaka) এই লিংকটা কল করার জব দিন — একই দিনে দুবার যাবে না:</p>
-      <div class="row" style="gap:6px"><input readonly value="${esc(cron)}" id="dsCron" style="font-size:.78rem"><button class="btn sm" data-ds="copy">কপি</button></div></details>`;
+      <div class="row" style="gap:6px"><input readonly value="${esc(cron)}" id="dsCron" style="font-size:.78rem"><button class="btn sm" data-ds="copy">কপি</button></div>
+      <p style="margin:10px 0 6px">সবচেয়ে ভালো: নিচের লিংকটা প্রতি ১৫ মিনিটে একবার কল করার জব দিন — তাহলে সার্ভার সবসময় জেগে থাকবে, আর রাতের সারাংশ ও অফারের সকালের SMS দুটোই ঠিক সময়ে যাবে:</p>
+      <div class="row" style="gap:6px"><input readonly value="${esc(location.origin + '/api/cron/tick?key=' + c.token)}" style="font-size:.78rem"><button class="btn sm" data-ds="copy2">কপি</button></div></details>`;
   box.onclick = (e) => {
     const b = e.target.closest('[data-ds]'); if (!b) return;
     if (b.dataset.ds === 'copy') { navigator.clipboard.writeText(cron).then(() => toast('লিংক কপি হয়েছে', 'ok')); return; }
+    if (b.dataset.ds === 'copy2') { navigator.clipboard.writeText(location.origin + '/api/cron/tick?key=' + c.token).then(() => toast('লিংক কপি হয়েছে', 'ok')); return; }
     withBusy(b, async () => {
       try {
         const body = { on: box.querySelector('#dsOn').checked, phones: box.querySelector('#dsPh').value, time: box.querySelector('#dsTime').value, month: box.querySelector('#dsMonth').checked };

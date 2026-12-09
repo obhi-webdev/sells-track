@@ -68,7 +68,7 @@ function taskForm(dir, t = null) {
   modal({
     title: t ? 'টাস্ক এডিট' : 'নতুন টাস্ক / নোট',
     body: `<form id="tf" class="stack">
-      ${t ? '' : `<div class="seg" data-kind><button type="button" class="on" data-v="task">✅ টাস্ক</button><button type="button" data-v="note">📝 নোট</button></div>`}
+      ${t ? '' : `<div class="seg" data-kind><button type="button" class="on" data-v="task">${icon('check')} টাস্ক</button><button type="button" data-v="note">${icon('report')} নোট</button></div>`}
       <label class="field">শিরোনাম<input name="title" required value="${esc(t ? t.title : '')}" placeholder="যেমন: Rahim Fashion-কে ইনভয়েস পাঠান"></label>
       <label class="field">বিস্তারিত / নোট<textarea name="note" placeholder="কী করতে হবে, কোনো লিংক বা নির্দেশনা">${esc(t ? t.note : '')}</textarea></label>
       ${t ? '' : `<div class="form-grid">
@@ -81,7 +81,8 @@ function taskForm(dir, t = null) {
       <div class="form-grid">
         <label class="field">গুরুত্ব<select name="priority">${Object.entries(PRI).map(([k, [l]]) => `<option value="${k}" ${(t ? t.priority : 'normal') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field">শেষ তারিখ<input name="dueDate" type="date" value="${t && t.dueDate ? t.dueDate : ''}"></label>
-      </div></form>`,
+      </div>
+      ${!t && S.settings.smsReady ? `<label class="tsms"><input type="checkbox" name="sms" checked> <span>${icon('send')} টিমের ফোনে SMS-ও যাবে <small>(যাদের ফোন নাম্বার দেওয়া আছে)</small></span></label>` : ''}</form>`,
     foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>${t ? 'সেভ' : 'পাঠান'}</button>`,
     onMount: (m, close) => {
       let kind = 'task';
@@ -92,8 +93,8 @@ function taskForm(dir, t = null) {
         try {
           const d = formData(m.querySelector('#tf'));
           if (t) await put('/api/tasks/' + t._id, { title: d.title, note: d.note, priority: d.priority, dueDate: d.dueDate || null });
-          else await post('/api/tasks', { title: d.title, note: d.note, priority: d.priority, dueDate: d.dueDate, kind, assign: { type: d.atype, teamId: d.teamId, memberId: d.memberId } });
-          toast(t ? 'সেভ হয়েছে' : 'পাঠানো হয়েছে ✓', 'ok'); close(); refresh();
+          else await post('/api/tasks', { title: d.title, note: d.note, priority: d.priority, dueDate: d.dueDate, kind, sms: !!m.querySelector('[name=sms]:checked'), assign: { type: d.atype, teamId: d.teamId, memberId: d.memberId } });
+          toast(t ? 'সেভ হয়েছে' : m.querySelector('[name=sms]:checked') ? 'পাঠানো হয়েছে ✓ — SMS-ও যাচ্ছে' : 'পাঠানো হয়েছে ✓', 'ok'); close(); refresh();
         } catch (err) { errToast(err); }
       });
     },

@@ -1529,3 +1529,15 @@ html.noscroll body { position: fixed; left: 0; right: 0; width: 100%; overflow: 
 .bk-status .ico { width: 18px; height: 18px; flex: none; color: var(--warn); }
 .bk-steps { margin: 0 0 10px; padding-left: 20px; font-size: .9rem; } .bk-steps li { margin: 7px 0; } .bk-steps .btn { margin-left: 4px; }
 .bk-code { max-height: 260px; overflow: auto; background: #0F172A; color: #E2E8F0; padding: 12px; border-radius: 10px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
+/* v32 · team SMS */
+.tsms { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-size: .9rem; cursor: pointer; }
+.tsms input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.tsms span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; } .tsms .ico { width: 16px; height: 16px; } .tsms small { color: var(--muted); }
+.of-sms { font-size: .82rem; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.of-sms .lnk, .lnk { border: 0; background: none; color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+.nt-sw { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; margin: 10px 0 4px; }
+.nt-h { font-size: .95rem; margin: 16px 0 8px; display: flex; gap: 8px; align-items: center; }
+.nt-phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.nt-team { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface-2); }
+.nt-team label { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; font-size: .88rem; }
+.nt-team input { height: 34px; }

@@ -56,6 +56,7 @@ async function offerDetail(el, id) {
       <div class="row" style="gap:8px;flex-wrap:wrap">${stateChip(st)}<span class="chip">${KIND[o.kind] || ''}</span>${o.option ? `<span class="chip of-chip-opt">Option ${o.option} · ${o.option === 'A' ? 'United' : 'Individual'}</span>` : ''}</div>
       ${countdownHtml(o, true)}
       <div class="of-when"><div><small>শুরু</small><b>${dhakaTime(o.startAt)}</b></div><div><small>শেষ</small><b>${dhakaTime(o.endAt)}</b></div></div>
+      ${isCeo() ? `<div class="of-sms">${icon('send', 'ico xs')} ${o.welcomeSentAt ? `স্বাগতম SMS গেছে ${dhakaTime(o.welcomeSentAt)}${o.welcomeResult ? ` · ${o.welcomeResult.ok}/${o.welcomeResult.total} জন` : ''}` : o.welcomeSms === false ? 'স্বাগতম SMS বন্ধ' : 'স্বাগতম SMS যাবে সকাল ১০টায়'} <button class="lnk" data-act="welcome">${o.welcomeSentAt ? 'আবার পাঠান' : 'এখনই পাঠান'}</button></div>` : ''}
       <div class="of-teams">${o.teams.map((t) => `<span style="--c:${t.color}">${esc(t.name.replace(/^Team\s+/i, ''))}</span>`).join('')}</div>
     </div>
   </div>
@@ -110,6 +111,7 @@ async function offerDetail(el, id) {
     },
     reset: async () => { if (!await confirmBox('অপশন রিসেট করবেন? টিমগুলো আবার বাছাই করতে পারবে।')) return; await post(`/api/offers/${o._id}/option`, { option: null }); dropLive(o._id); window.dispatchEvent(new Event('hashchange')); },
     edit: () => offerForm(o),
+    welcome: async () => { if (!(await confirmBox('অংশগ্রহণকারী সব টিমের মেম্বারদের ফোনে এখনই স্বাগতম SMS পাঠাবেন?', 'হ্যাঁ, পাঠান'))) return; toast('SMS পাঠানো হচ্ছে…'); const r = await post(`/api/offers/${o._id}/welcome-sms`); toast(`${r.ok}/${r.total} জনের কাছে SMS গেছে${r.total ? '' : ' — মেম্বারদের ফোন নাম্বার দিন (সেটিংস)'}`, r.ok ? 'ok' : 'err', 6000); window.dispatchEvent(new Event('hashchange')); },
     end: async () => { if (!await confirmBox('অফারটা এখনই শেষ করবেন? রেজাল্ট হিস্ট্রিতে থেকে যাবে।')) return; await post(`/api/offers/${o._id}/end`); reloadBoot(); },
     del: async () => { if (!await confirmBox('অফারটা পুরোপুরি মুছে ফেলবেন? এটা ফেরানো যাবে না।', 'হ্যাঁ, মুছুন')) return; await del('/api/offers/' + o._id); location.hash = '#/offers'; reloadBoot(); },
     poster: () => modal({ title: esc(o.title), wide: true, body: `<img src="${esc(o.poster)}" alt="" style="width:100%;border-radius:12px;display:block">` }),
@@ -191,6 +193,7 @@ async function offerForm(o) {
           <label class="field">লিড: সাথে পেজ লিংক (৳)<input name="ll" type="number" value="${R.lead.link}"></label>
           <label class="field full">নতুন ক্লায়েন্ট (জন=বোনাস)<input name="nc" value="${tiersTxt(R.newClient)}"></label>
         </div></details>
+      <label class="tsms"><input type="checkbox" name="welcomeSms" ${!o || o.welcomeSms !== false ? 'checked' : ''}> <span>${icon('send')} অফারের দিন সকাল ১০টায় সব অংশগ্রহণকারীর ফোনে স্বাগতম SMS যাবে</span></label>
       <label class="field full">বিস্তারিত নিয়ম <span class="hint">## শিরোনাম · - পয়েন্ট · 1. নিয়ম · > হাইলাইট</span>
         <textarea name="details" rows="10">${esc(o ? o.details || '' : tpl.details)}</textarea></label>
       <button type="button" class="sf-link" data-tpl>↺ ধামাকা টেমপ্লেটের নিয়ম বসান</button>
@@ -219,7 +222,7 @@ async function offerForm(o) {
           const g = (n) => f[n].value;
           const body = {
             title: g('title'), subtitle: g('subtitle'), kind: g('kind'), startAt: fromLocal(g('startAt')), endAt: fromLocal(g('endAt')), poster,
-            teamIds: [...f.querySelectorAll('[name=teamIds]:checked')].map((x) => x.value), details: g('details'),
+            teamIds: [...f.querySelectorAll('[name=teamIds]:checked')].map((x) => x.value), details: g('details'), welcomeSms: f.welcomeSms.checked,
             rules: { A: { tiers: parseTiers(g('aT')), stepEvery: +g('aE'), stepBonus: +g('aB') }, B: { tiers: parseTiers(g('bT')), stepEvery: +g('bE'), stepBonus: +g('bB') }, followup: +g('fu'), lead: { basic: +g('lb'), link: +g('ll') }, newClient: parseTiers(g('nc')) },
           };
           const d = o ? await put('/api/offers/' + o._id, body) : await post('/api/offers', body);
