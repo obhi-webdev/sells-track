@@ -7,7 +7,7 @@ const av = (p, size = '') => `<span class="aw-av ${size}" style="--c:${p.color}"
 const reward = (A, k) => (A.rewards[k] ? `<span class="aw-reward">${icon('gift', 'ico xs')} পুরস্কার: ${esc(A.rewards[k])}</span>` : '');
 
 function podium(list, kind) {
-  if (!list.length) return `<div class="aw-empty">এই মাসে এখনো কোনো ডেটা নেই</div>`;
+  if (!list.length) return `<div class="aw-empty">${podium.notStarted ? 'সম্মাননা শুরু হয়েছে ডিসেম্বর ২০২৬ থেকে' : 'এই মাসে এখনো কোনো ডেটা নেই'}</div>`;
   const order = [list[1], list[0], list[2]];
   return `<div class="aw-podium">${order.map((p, j) => {
     if (!p) return '<div class="aw-step ghost"></div>';
@@ -25,6 +25,7 @@ const mini = (list) => (list.length ? `<ol class="aw-mini">${list.map((p, i) => 
 
 export async function awardsPage(el) {
   const A = await get('/api/awards?month=' + S.month);
+  podium.notStarted = !!A.notStarted;
   const html = `
   <div class="aw-hero">
     <div class="aw-hero-ic">${icon('award')}</div>
