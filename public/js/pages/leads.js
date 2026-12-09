@@ -2,6 +2,7 @@
 // a clean list with status, last talk and follow-ups, and a talk history per lead.
 import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, formData, isCeo, isStaff, teamById, dateFmt } from '../ui.js';
 import { openSaleForm } from './sales.js';
+import { followupsPage, memberSelect, rememberMember } from './followups.js';
 
 const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
 export const STAGES = [
@@ -61,7 +62,11 @@ async function readImage(file, onProgress) {
 }
 
 // ======================= PAGE =======================
-export async function leadsPage(el) {
+export const roomTabs = (on) => `<div class="lr-switch"><a href="#/leads" class="${on === 'leads' ? 'on' : ''}">📋 লিড</a><a href="#/leads?tab=fu" class="${on === 'fu' ? 'on' : ''}">🤝 ফলো-আপ <small>স্ক্রিনশট</small></a></div>`;
+const linkOk = (v) => /^(https?:\/\/)?(www\.|m\.|web\.|business\.)?(facebook\.com|fb\.com|fb\.me|fb\.watch|instagram\.com)\/\S{2,}/i.test(String(v || '').trim());
+const leadPay = (l) => (l.name && l.phone && (l.pageName || l.pageLink) ? (linkOk(l.pageLink) ? 2 : 1) : 0);
+export async function leadsPage(el, { query = {} } = {}) {
+  if (query.tab === 'fu') return followupsPage(el, roomTabs('fu'));
   const teamId = isStaff() ? S.team : '';
   const leads = await get('/api/leads' + qs({ teamId }));
   const showTeam = isStaff() && !teamId;
@@ -75,7 +80,7 @@ export async function leadsPage(el) {
     won: month.filter((l) => l.stage === 'won').length,
     follow: leads.filter((l) => l.nextFollowUp && l.nextFollowUp <= today && l.stage !== 'won' && l.stage !== 'lost').length,
   };
-  const html = `
+  const html = `${roomTabs('leads')}
   <div class="page-head"><div><h1>লিড রুম</h1><p>হোয়াটসঅ্যাপের নাম্বার এখানে তুলুন — কার সাথে কী কথা হলো, কে ওয়ার্ম, কে ক্লায়েন্ট হলো সব এক জায়গায়</p></div>
     ${canEdit ? `<div class="row"><button class="btn" data-act="one">${icon('plus')} একটা লিড</button><button class="btn primary" data-act="capture">📥 নাম্বার যোগ করুন</button></div>` : ''}</div>
   <div class="lr-kpis">
@@ -113,7 +118,7 @@ export async function leadsPage(el) {
         return `<div class="lr-row" data-open="${l._id}">
           <div class="lr-who">
             <span class="lr-av" style="--c:${c}">${l.name ? esc(l.name.trim()[0].toUpperCase()) : '📞'}</span>
-            <div class="grow"><b>${esc(l.phone || l.name || l.pageName)}</b><small>${esc([l.phone ? l.name || l.pageName : '', l.service].filter(Boolean).join(' · ') || 'নাম/সার্ভিস যোগ করা হয়নি')}</small></div>
+            <div class="grow"><b>${esc(l.phone || l.name || l.pageName)}</b><small>${esc([l.phone ? l.name : '', l.pageName, l.service].filter(Boolean).join(' · ') || 'নাম/সার্ভিস যোগ করা হয়নি')}${l.pageLink ? ' 🔗' : ''}</small></div>
           </div>
           <div class="lr-talk">${last ? `<small>💬 ${ago(last.date || last.at)}</small><span>${esc(last.text)}</span>` : `<small class="faint">এখনো কথা লেখা হয়নি</small>`}</div>
           <div class="lr-meta">
@@ -184,6 +189,7 @@ async function openCapture(leads) {
         <div id="capList" class="cap-list"></div>
       </div>
       <div class="form-grid">
+        <label class="field full">কে সংগ্রহ করেছেন <span class="hint">ইনসেনটিভ এই নামে যাবে</span><select id="capMem">${memberSelect(teamId)}</select></label>
         <label class="field">কী সার্ভিস চায় <span class="hint">ঐচ্ছিক · সবার জন্য</span><input id="capSvc" list="capSvcList" placeholder="যেমন Facebook Ads"><datalist id="capSvcList">${svcNames.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>
         <label class="field">কী কথা হয়েছে <span class="hint">ঐচ্ছিক · সবার জন্য</span><input id="capNote" placeholder="যেমন প্যাকেজের দাম জানতে চেয়েছে"></label>
       </div>
@@ -209,7 +215,7 @@ async function openCapture(leads) {
       list.addEventListener('change', (e) => { const i = e.target.dataset.i; if (i != null) { phones[i].on = e.target.checked; draw(); } });
       const ts = m.querySelector('#capTeam');
       if (ts) ts.addEventListener('change', async () => {
-        teamId = ts.value; known.clear();
+        teamId = ts.value; known.clear(); m.querySelector('#capMem').innerHTML = memberSelect(teamId);
         try {
           (await get('/api/leads' + qs({ teamId }))).forEach((l) => known.set(key(l.phone), 'lead'));
           (await get('/api/clients' + qs({ teamId }))).forEach((c) => { if (c.phone && !known.has(key(c.phone))) known.set(key(c.phone), 'client'); });
@@ -250,7 +256,8 @@ async function openCapture(leads) {
           await withBusy(a, async () => {
             try {
               const items = phones.filter((p) => p.on && !known.has(key(p.phone))).map((p) => ({ phone: p.phone }));
-              const r = await post('/api/leads/bulk', { teamId, items, service: m.querySelector('#capSvc').value, note: m.querySelector('#capNote').value });
+              const memberId = m.querySelector('#capMem').value; rememberMember(memberId);
+              const r = await post('/api/leads/bulk', { teamId, items, memberId, service: m.querySelector('#capSvc').value, note: m.querySelector('#capNote').value });
               toast(`🎉 ${r.added}টা নতুন লিড যোগ হয়েছে${r.skipped.length ? ` · ${r.skipped.length}টা আগেই ছিল` : ''}`, 'ok');
               close(); refresh();
             } catch (err) { errToast(err); }
@@ -276,6 +283,8 @@ function openLead(l) {
       </div>
       <div class="ld-info">
         <div><small>নাম</small><b>${esc(l.name || '—')}</b></div>
+        <div><small>পেজ</small><b>${esc(l.pageName || '—')}${l.pageLink ? ` <a href="${esc(l.pageLink)}" target="_blank" rel="noopener">🔗 খুলুন</a>` : ''}</b></div>
+        ${l.memberId ? `<div><small>সংগ্রহ করেছেন</small><b>${esc((S.members.find((x) => x._id === l.memberId) || {}).name || '')}</b></div>` : ''}
         <div><small>সার্ভিস</small><b>${esc(l.service || '—')}</b></div>
         <div><small>লিড এসেছে</small><b>${dateFmt((l.createdAt || '').slice(0, 10))}</b></div>
         <div><small>শেষ কথা</small><b>${l.lastContact ? ago(l.lastContact) : '—'}</b></div>
@@ -323,26 +332,46 @@ function openLead(l) {
 }
 
 function leadForm(l) {
+  const teamOf = () => (l ? l.teamId : isCeo() ? (document.querySelector('#lf [name=teamId]') || {}).value || S.team || (S.teams.find((t) => t.kind === 'ceo') || {})._id : S.user.teamId);
   modal({
-    title: l ? 'লিড এডিট' : 'নতুন লিড',
-    body: `<form id="lf" class="form-grid">
-      ${!l && isCeo() ? `<label class="field full">টিম<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
-      <label class="field">ফোন / WhatsApp<input name="phone" value="${esc(l ? l.phone : '')}" inputmode="tel" placeholder="01XXXXXXXXX"></label>
-      <label class="field">নাম <span class="hint">ঐচ্ছিক</span><input name="name" value="${esc(l ? l.name : '')}"></label>
-      <label class="field">পেজ <span class="hint">ঐচ্ছিক</span><input name="pageName" value="${esc(l ? l.pageName : '')}"></label>
-      <label class="field">কী সার্ভিস চায়<input name="service" value="${esc(l ? l.service : '')}"></label>
-      <label class="field">আনুমানিক মূল্য (৳)<input name="value" type="number" value="${l ? l.value || '' : ''}"></label>
-      <label class="field">পরের ফলোআপ<input name="nextFollowUp" type="date" value="${l ? l.nextFollowUp || '' : ''}"></label>
-      <label class="field">স্ট্যাটাস<select name="stage">${STAGES.filter(([k]) => k !== 'won' || (l && l.stage === 'won')).map(([k, s]) => `<option value="${k}" ${(l ? l.stage : 'new') === k ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
-      <label class="field">সোর্স<input name="source" value="${esc(l ? l.source : 'WhatsApp')}"></label>
-      ${l ? '' : `<label class="field full">কী কথা হয়েছে<textarea name="firstTalk" rows="2"></textarea></label>`}
-      <label class="field full">হারানোর কারণ (যদি হারায়)<input name="lostReason" value="${esc(l ? l.lostReason || '' : '')}"></label>
-      <label class="field full">নোট<textarea name="note">${esc(l ? l.note : '')}</textarea></label></form>`,
+    title: l ? 'লিড এডিট' : '📲 নতুন লিড',
+    body: `<form id="lf" class="lf">
+      ${!l && isCeo() ? `<label class="field">টিম<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+      <div class="lf-main">
+        <div class="lf-h"><b>ক্লায়েন্টের তথ্য</b><span class="lf-pay" id="lfPay"></span></div>
+        <div class="form-grid">
+          <label class="field">ক্লায়েন্টের নাম *<input name="name" value="${esc(l ? l.name : '')}" placeholder="যেমন রাকিব হাসান" autocomplete="off"></label>
+          <label class="field">ফোন / WhatsApp *<input name="phone" value="${esc(l ? l.phone : '')}" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="off"></label>
+          <label class="field">বিজনেস / পেজের নাম *<input name="pageName" value="${esc(l ? l.pageName : '')}" placeholder="যেমন Rakib Fashion House" autocomplete="off"></label>
+          <label class="field">ফেসবুক পেজ লিংক <span class="hint">থাকলে ৳২</span><input name="pageLink" value="${esc(l ? l.pageLink || '' : '')}" inputmode="url" placeholder="facebook.com/yourpage" autocomplete="off"></label>
+        </div>
+        <small class="lf-hint" id="lfHint"></small>
+      </div>
+      <div class="form-grid">
+        <label class="field">কে সংগ্রহ করেছেন<select name="memberId" id="lfMem">${memberSelect(teamOf(), l ? l.memberId : undefined)}</select></label>
+        <label class="field">কী সার্ভিস চায়<input name="service" value="${esc(l ? l.service : '')}"></label>
+        <label class="field">স্ট্যাটাস<select name="stage">${STAGES.filter(([k]) => k !== 'won' || (l && l.stage === 'won')).map(([k, s]) => `<option value="${k}" ${(l ? l.stage : 'new') === k ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+        <label class="field">পরের ফলোআপ<input name="nextFollowUp" type="date" value="${l ? l.nextFollowUp || '' : ''}"></label>
+        <label class="field">আনুমানিক মূল্য (৳)<input name="value" type="number" value="${l ? l.value || '' : ''}"></label>
+        <label class="field">সোর্স<input name="source" value="${esc(l ? l.source : 'WhatsApp')}"></label>
+        ${l ? '' : `<label class="field full">কী কথা হয়েছে<textarea name="firstTalk" rows="2"></textarea></label>`}
+        <label class="field full">হারানোর কারণ (যদি হারায়)<input name="lostReason" value="${esc(l ? l.lostReason || '' : '')}"></label>
+        <label class="field full">নোট<textarea name="note">${esc(l ? l.note : '')}</textarea></label>
+      </div></form>`,
     foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>`,
     onMount: (m, close) => {
       m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
-        try { const d = formData(m.querySelector('#lf')); if (l) await put('/api/leads/' + l._id, d); else await post('/api/leads', d); close(); refresh(); } catch (err) { errToast(err); }
+        try { const d = formData(m.querySelector('#lf')); rememberMember(d.memberId); if (l) await put('/api/leads/' + l._id, d); else await post('/api/leads', d); toast(l ? 'সেভ হয়েছে' : `✓ লিড যোগ হয়েছে${leadPay(d) ? ` · ৳${leadPay(d)} ইনসেনটিভ লিড` : ''}`, 'ok'); close(); refresh(); } catch (err) { errToast(err); }
       });
+      const f = m.querySelector('#lf');
+      const hint = () => {
+        const d = formData(f); const p = leadPay(d);
+        m.querySelector('#lfPay').innerHTML = p ? `<em class="${p === 2 ? 'gold' : ''}">${p === 2 ? '🔗 প্রিমিয়াম লিড · ৳২' : '✓ ভ্যালিড লিড · ৳১'}</em>` : '<em class="no">অসম্পূর্ণ</em>';
+        const miss = [!d.name && 'নাম', !d.phone && 'ফোন', !d.pageName && !d.pageLink && 'পেজের নাম'].filter(Boolean);
+        m.querySelector('#lfHint').textContent = miss.length ? `ইনসেনটিভের জন্য বাকি: ${miss.join(', ')}` : d.pageLink && !linkOk(d.pageLink) ? '⚠️ পেজ লিংকটা ঠিক মনে হচ্ছে না — facebook.com/… দিন' : !d.pageLink ? 'পেজ লিংক দিলে ৳২ পাবেন' : '';
+      };
+      f.addEventListener('input', hint); hint();
+      const ts = f.querySelector('[name=teamId]'); if (ts) ts.addEventListener('change', () => { f.querySelector('#lfMem').innerHTML = memberSelect(ts.value); });
     },
   });
 }

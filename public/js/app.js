@@ -14,12 +14,15 @@ import { tasksPage } from './pages/tasks.js';
 import { expensePage } from './pages/expense.js';
 import { initI18n, setLang, getLang } from './i18n.js';
 import { mountLeaderboard, refreshLeaderboard } from './leaderboard.js';
+import { offersPage } from './pages/offers.js';
+import { mountOfferWidget, showOfferPopup, startOfferWatcher, markNav, flushCeleb } from './offers.js';
 
 const ROUTES = {
   '': { page: dashboardPage, title: 'ড্যাশবোর্ড' },
   sales: { page: salesPage, title: 'সেলস' },
   clients: { page: clientsPage, title: 'ক্লায়েন্ট' },
   leads: { page: leadsPage, title: 'লিড রুম' },
+  offers: { page: offersPage, title: 'অফার' },
   ai: { page: ceoAiPage, title: 'CEO AI', ceo: true },
   sms: { page: smsPage, title: 'SMS রুম' },
   payments: { page: paymentsPage, title: 'পেমেন্ট', staff: true },
@@ -44,18 +47,18 @@ function navFor() {
   const r = S.user.role;
   const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
   if (r === 'ceo') return [
-    ['', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['', [L('', 'home', 'ওভারভিউ'), L('offers', 'gift', 'অফার'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
     ['ম্যানেজমেন্ট', [L('expense', 'receipt', 'খরচ', 'expense'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
   if (r === 'accounts') return [
-    ['', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['', [L('', 'home', 'ওভারভিউ'), L('offers', 'gift', 'অফার'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'খরচ', 'expense')]],
     ['', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
-    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম')]],
+    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('offers', 'gift', 'অফার'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম')]],
     ['টিম', [L('expense', 'receipt', 'খরচ জমা'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
   ];
 }
@@ -146,7 +149,7 @@ function shell() {
   // Bind the shell's click handlers ONCE. The shell is rebuilt after full-screen pages (invoice view);
   // binding again stacked a second listener, so the bell opened and closed on one tap and "নতুন সেল" opened twice.
   if (!root._shellBound) { root._shellBound = true; bind(root, {
-    logout: async () => { await post('/api/auth/logout'); S.user = null; shellMounted = false; location.hash = '#/login'; render(); },
+    logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
     newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
     alerts: () => { const m = document.getElementById('alertMenu'); m.classList.toggle('hide'); if (!m.classList.contains('hide')) loadAlerts(); },
@@ -278,12 +281,14 @@ export async function render() {
     if (fresh._bindTo) fresh._bindTo(fresh2);
     wireCharts(fresh2);
     if (name === '') { const slot = document.createElement('div'); slot.className = 'lb-mobile'; fresh2.prepend(slot); mountLeaderboard(slot); }
+    if (name === '' && S.liveOffer) { const os = document.createElement('div'); os.className = 'of-slot'; fresh2.prepend(os); mountOfferWidget(os); }
   } catch (e) {
     if (seq !== renderSeq) return;
     document.getElementById('view').innerHTML = `<div class="card empty"><div class="big">⚠️</div>${esc(e.message)}</div>`;
   }
   loadAlerts();
   mountLeaderboard(document.getElementById('lbSide'));
+  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb();
 }
 
 // New page → close any open pop-up (it would otherwise float over the next page)
@@ -291,5 +296,10 @@ window.addEventListener('hashchange', () => { document.querySelectorAll('.overla
 // New notifications show up without a reload (every 60s while the tab is open and visible).
 setInterval(() => { if (S.user && !document.hidden && document.getElementById('alertBadge')) loadAlerts(); }, 60000);
 window.addEventListener('mst:refresh', () => { refreshLeaderboard(); render(); });
+// An offer was created / ended / edited → refresh the "live offer" flag, then redraw
+window.addEventListener('mst:offers', async () => {
+  try { const c = await get('/api/offers/current'); S.liveOffer = c ? { _id: c._id, title: c.title, endAt: c.endAt, startAt: c.startAt, poster: c.poster } : null; } catch { /* ignore */ }
+  markNav(); render();
+});
 initI18n();
 render().catch((e) => { console.error(e); toast(e.message, 'err'); });
