@@ -1149,3 +1149,13 @@ input[type="date"], input[type="month"] { -webkit-appearance: none; appearance: 
 .xdup span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .xdup small { color: var(--muted); }
 .xdup .xthumb { width: 34px; height: 46px; }
+
+/* ---- phone side menu: page behind is pinned, the menu itself scrolls smoothly top to bottom ---- */
+html.noscroll body { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
+@media screen and (max-width: 860px) {
+  .sidebar { z-index: 96; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    transition: transform .3s cubic-bezier(.32,.72,0,1); will-change: transform; }
+  .scrim { z-index: 94; background: rgba(0,0,0,.5); opacity: 0; transition: opacity .25s ease; touch-action: none; }
+  .scrim.on { opacity: 1; }
+}

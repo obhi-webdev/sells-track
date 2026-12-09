@@ -1,4 +1,4 @@
-import { S, get, post, put, esc, icon, toast, errToast, isCeo, isStaff, isTeam, myTeam, monthName, teamOptions, bind, formData } from './ui.js';
+import { S, get, post, put, esc, icon, toast, errToast, isCeo, isStaff, isTeam, myTeam, monthName, teamOptions, bind, formData, lockScroll, unlockScroll } from './ui.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { salesPage, openSaleForm, invoicePage } from './pages/sales.js';
 import { clientsPage } from './pages/clients.js';
@@ -160,13 +160,41 @@ function shell() {
 }
 function toggleSidebar(force) {
   const sb = document.getElementById('sidebar');
-  const open = force != null ? force : !sb.classList.contains('open');
   if (!sb) return;
+  const open = force != null ? force : !sb.classList.contains('open');
   if (window.innerWidth > 860) { sb.classList.remove('open'); const sc = document.querySelector('.scrim'); if (sc) sc.remove(); return; } // desktop: always fixed
   sb.classList.toggle('open', open);
   let scrim = document.querySelector('.scrim');
-  if (open && !scrim) { scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.onclick = () => toggleSidebar(false); document.body.appendChild(scrim); }
-  if (!open && scrim) scrim.remove();
+  if (open) {
+    if (!scrim) {
+      scrim = document.createElement('div'); scrim.className = 'scrim';
+      scrim.onclick = () => toggleSidebar(false);
+      scrim.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false }); // the page behind must not move
+      document.body.appendChild(scrim); requestAnimationFrame(() => scrim.classList.add('on'));
+    }
+    lockScroll();
+    wireSidebarSwipe(sb);
+  } else {
+    if (scrim) { scrim.classList.remove('on'); setTimeout(() => scrim.remove(), 250); }
+    if (!document.querySelector('.overlay')) unlockScroll(true);
+  }
+}
+// Swipe the side menu to the left to close it (like iPhone apps)
+function wireSidebarSwipe(sb) {
+  if (sb._swipe) return; sb._swipe = true;
+  let x0 = null; let y0 = 0; let dx = 0;
+  sb.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; }, { passive: true });
+  sb.addEventListener('touchmove', (e) => {
+    if (x0 == null) return;
+    dx = e.touches[0].clientX - x0; const dy = e.touches[0].clientY - y0;
+    if (Math.abs(dy) > Math.abs(dx)) { x0 = null; sb.style.transform = ''; return; } // vertical = scrolling the menu
+    if (dx < 0) { sb.style.transition = 'none'; sb.style.transform = `translateX(${dx}px)`; }
+  }, { passive: true });
+  sb.addEventListener('touchend', () => {
+    sb.style.transition = ''; sb.style.transform = '';
+    if (x0 != null && dx < -70) toggleSidebar(false);
+    x0 = null;
+  });
 }
 
 // ---- Tab bar: a soft water drop appears under the finger while touching (slide across to switch), then fades ----
@@ -235,7 +263,7 @@ export async function render() {
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
   moveNavDrop();
   { const am = document.getElementById('alertMenu'); if (am) am.classList.add('hide'); }
-  if (!document.querySelector('.overlay')) document.documentElement.classList.remove('noscroll');
+
   const mp = document.getElementById('monthPick'); if (mp && mp.value !== S.month) mp.value = S.month;
   toggleSidebar(false);
   const view = document.getElementById('view');
@@ -259,7 +287,7 @@ export async function render() {
 }
 
 // New page → close any open pop-up (it would otherwise float over the next page)
-window.addEventListener('hashchange', () => { document.querySelectorAll('.overlay').forEach((o) => o.remove()); document.documentElement.classList.remove('noscroll'); render(); });
+window.addEventListener('hashchange', () => { document.querySelectorAll('.overlay').forEach((o) => o.remove()); unlockScroll(false); window.scrollTo(0, 0); render(); });
 // New notifications show up without a reload (every 60s while the tab is open and visible).
 setInterval(() => { if (S.user && !document.hidden && document.getElementById('alertBadge')) loadAlerts(); }, 60000);
 window.addEventListener('mst:refresh', () => { refreshLeaderboard(); render(); });

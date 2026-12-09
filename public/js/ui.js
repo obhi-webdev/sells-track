@@ -85,17 +85,28 @@ export function toast(msg, type = '', ms = 0) {
 export const errToast = (e) => toast(e.message || String(e), 'err');
 
 // ---------- modal / drawer ----------
+// Freeze the page behind a pop-up / side menu (iPhone ignores overflow:hidden alone, so the body is pinned in place)
+let scrollLocked = false; let savedY = 0;
+export function lockScroll() {
+  if (scrollLocked) return; scrollLocked = true; savedY = window.scrollY;
+  document.body.style.top = `-${savedY}px`; document.documentElement.classList.add('noscroll');
+}
+export function unlockScroll(restore = true) {
+  if (!scrollLocked) return; scrollLocked = false;
+  document.documentElement.classList.remove('noscroll'); document.body.style.top = '';
+  if (restore) window.scrollTo(0, savedY);
+}
 export function modal({ title, body, foot = '', wide = false, drawer = false, onMount }) {
   const ov = document.createElement('div');
   ov.className = 'overlay' + (drawer ? ' drawer-overlay' : '');
   ov.innerHTML = `<div class="${drawer ? 'drawer' : 'modal' + (wide ? ' wide' : '')}" role="dialog" aria-modal="true">
     <div class="modal-head"><h2>${title}</h2><button class="btn ghost icon" data-close aria-label="বন্ধ">${icon('x')}</button></div>
     <div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ''}</div>`;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if (!document.querySelector('.overlay')) document.documentElement.classList.remove('noscroll'); };
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if (!document.querySelector('.overlay') && !document.querySelector('.sidebar.open')) unlockScroll(true); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
   document.addEventListener('keydown', onKey);
-  document.body.appendChild(ov); document.documentElement.classList.add('noscroll'); // page behind stays still
+  document.body.appendChild(ov); lockScroll(); // page behind stays still
   const root = ov.firstElementChild;
   root.close = close;
   if (onMount) onMount(root, close);
