@@ -47,6 +47,7 @@ async function offerDetail(el, id) {
   const myLeads = L.leadRows.filter((r) => isStaff() || r.teamId === S.user.teamId);
   const html = `
   <div class="page-head"><div><a href="#/offers" class="muted small">← সব অফার</a><h1>${esc(o.title)}</h1><p>${esc(o.subtitle || '')}</p></div>
+    ${isStaff() || o.final ? `<a class="btn ${st === 'ended' ? 'primary' : ''}" href="#/offer-report/${o._id}">${icon('report')} ${o.final ? 'ফাইনাল রিপোর্ট' : 'রিপোর্ট'}</a>` : ''}
     ${isCeo() ? `<div class="row"><button class="btn" data-act="edit">${icon('edit')} এডিট</button>${st === 'live' ? `<button class="btn danger" data-act="end">এখনই শেষ করুন</button>` : ''}<button class="btn ghost icon" data-act="del" title="মুছুন">${icon('trash')}</button></div>` : ''}</div>
 
   <div class="of-hero ${st}">
