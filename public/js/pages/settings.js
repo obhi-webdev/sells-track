@@ -97,7 +97,7 @@ export async function settingsPage(el) {
     <div class="card span2" id="smsCard"><h2>${icon('send', 'ico')} SMS</h2><div class="small muted">লোড হচ্ছে…</div></div>
     <div class="card"><h2>${icon('lock', 'ico')} মাস লক</h2><p class="small muted">লক করা মাসে টিম আর এন্ট্রি বদলাতে পারবে না। PDF রিপোর্ট নেওয়ার আগে লক করুন।</p>
       ${recent.map((m) => { const closed = (months.find((x) => x._id === m) || {}).closed; return `<div class="list-item"><div class="grow">${monthName(m)}</div>${closed ? '<span class="chip">লক</span>' : ''}<button class="btn sm" data-act="${closed ? 'open' : 'close'}" data-m="${m}">${icon(closed ? 'unlock' : 'lock')} ${closed ? 'আনলক' : 'লক করুন'}</button></div>`; }).join('')}</div>
-    <div class="card"><h2>${icon('download', 'ico')} ব্যাকআপ</h2><p class="small muted">পুরো ডেটাবেস একটা ফাইলে ডাউনলোড করুন। সপ্তাহে একবার রাখা ভালো।</p><a class="btn" href="/api/backup">${icon('download')} ব্যাকআপ ডাউনলোড</a></div>` : ''}
+    <div class="card span2" id="bkCard"><h2>${icon('shield', 'ico')} ব্যাকআপ — Google Drive</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
   </div>`;
   const cur = { ...p };
   mount(el, html, {
@@ -118,6 +118,7 @@ export async function settingsPage(el) {
     if (ceo) smsSettings(root.querySelector('#smsCard'));
     if (ceo) aiSettings(root.querySelector('#aiCard'));
     if (ceo) dailySmsSettings(root.querySelector('#dsCard'));
+    if (ceo) backupSettings(root.querySelector('#bkCard'));
     root.querySelectorAll('[data-seg] button').forEach((bt) => bt.addEventListener('click', () => {
       const g = bt.closest('[data-seg]'); g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === bt));
       cur[g.dataset.seg] = bt.dataset.v; applyPrefs({ ...cur, grad: cur.grad !== '0' });
@@ -162,6 +163,91 @@ async function aiSettings(box) {
         aiSettings(box);
       } catch (err) { errToast(err); }
     });
+  };
+}
+// ---------- Google Drive backup ----------
+const gsCode = (url, key) => `// MOAS Sales Track → Google Drive অটো ব্যাকআপ
+// প্রথমবার উপরে "setup" বেছে ▶ Run চাপুন — এরপর প্রতি ৩ দিন পর রাতে নিজে নিজে চলবে।
+const BACKUP_URL = '${url}/api/backup/drive?key=${key}';
+const FOLDER_NAME = 'MOAS Sales Track Backups';
+const KEEP = 40; // সর্বশেষ কয়টা ব্যাকআপ রাখবে
+
+function setup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('backup').timeBased().everyDays(3).atHour(3).inTimezone('Asia/Dhaka').create();
+  backup();
+}
+
+function backup() {
+  UrlFetchApp.fetch(BACKUP_URL + '&ping=1', { muteHttpExceptions: true }); // ঘুমন্ত সার্ভার জাগানো
+  var res = null;
+  for (var i = 0; i < 6; i++) {
+    try { res = UrlFetchApp.fetch(BACKUP_URL, { muteHttpExceptions: true }); if (res.getResponseCode() === 200) break; } catch (e) {}
+    Utilities.sleep(20000);
+  }
+  if (!res || res.getResponseCode() !== 200) throw new Error('ব্যাকআপ নামানো যায়নি: ' + (res ? res.getResponseCode() + ' ' + res.getContentText().slice(0, 200) : 'no response'));
+  var folders = DriveApp.getFoldersByName(FOLDER_NAME);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(FOLDER_NAME);
+  var name = 'moas-sales-backup-' + Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM-dd_HH-mm') + '.json.gz';
+  folder.createFile(res.getBlob().setName(name));
+  var files = []; var it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  files.slice(KEEP).forEach(function (f) { f.setTrashed(true); });
+}
+`;
+async function backupSettings(box) {
+  if (!box) return;
+  let c; try { c = await get('/api/backup/status'); } catch (e) { box.innerHTML = `<div class="small muted">${esc(e.message)}</div>`; return; }
+  const code = gsCode(location.origin, c.token);
+  const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB');
+  const last = c.lastAt ? new Date(Date.parse(c.lastAt) + 6 * 36e5).toISOString().replace('T', ' ').slice(0, 16) : '';
+  const stale = c.lastAt && Date.now() - Date.parse(c.lastAt) > 4.5 * 864e5;
+  box.innerHTML = `<h2>${icon('shield', 'ico')} ব্যাকআপ — Google Drive</h2>
+    <div class="bk-status ${c.lastAt ? (stale ? 'warn' : 'ok') : ''}">${c.lastAt ? `${icon(stale ? 'alert' : 'checkCircle')} শেষ অটো ব্যাকআপ: <b>${last}</b> · ${kb(c.lastSize || 0)} · মোট ${c.count || 0} বার${stale ? ' — ৪ দিনের বেশি হয়ে গেছে, Google Script চেক করুন' : ''}` : `${icon('alert')} অটো ব্যাকআপ এখনো চালু হয়নি — নিচের ৪টা ধাপ একবার করলেই হবে`}</div>
+    <ol class="bk-steps">
+      <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> খুলুন — যে Google অ্যাকাউন্টের Drive-এ ব্যাকআপ রাখবেন সেটা দিয়ে লগইন। নতুন প্রজেক্ট খুলবে।</li>
+      <li>সেখানে যা লেখা আছে সব মুছে নিচের কোডটা পেস্ট করুন <button class="btn sm" data-bk="copy">${icon('download')} কোড কপি</button> তারপর 💾 Save।</li>
+      <li>উপরের ফাংশন লিস্ট থেকে <b>setup</b> বেছে <b>▶ Run</b> চাপুন। Google অনুমতি চাইবে → নিজের অ্যাকাউন্ট বাছাই → "Advanced" → "Go to … (unsafe)" → Allow। (এটা আপনার নিজের স্ক্রিপ্ট, তাই Google এভাবে জিজ্ঞেস করে।)</li>
+      <li>১–২ মিনিট পর Drive-এ <b>MOAS Sales Track Backups</b> ফোল্ডারে প্রথম ব্যাকআপ দেখবেন, আর এই কার্ডে "শেষ অটো ব্যাকআপ" দেখাবে। এরপর প্রতি ৩ দিন পর রাত ৩টায় নিজে থেকে হবে, পুরোনো ৪০টার বেশি হলে নিজে মুছে যাবে।</li>
+    </ol>
+    <details class="small"><summary>কোডটা দেখুন</summary><pre class="bk-code">${esc(code)}</pre></details>
+    <p class="small muted" style="margin-top:10px">ব্যাকআপে সব সেল, ক্লায়েন্ট, লিড, খরচ, স্যালারি, সেটিংস আর রসিদ/ফলো-আপের স্ক্রিনশট থাকে। ফাইলটা শুধু আপনার Drive-এ যায় — ফোল্ডারটা কারো সাথে শেয়ার করবেন না। কোডের key ফাঁস হয়েছে মনে হলে "key বদলান" চেপে নতুন কোড বসান।</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <a class="btn" href="/api/backup/full">${icon('download')} এখনই ব্যাকআপ ডাউনলোড</a>
+      <label class="btn">${icon('upload')} ব্যাকআপ থেকে ফেরত আনুন<input type="file" accept=".gz,.json,application/gzip,application/json" id="bkFile" hidden></label>
+      <button class="btn ghost" data-bk="rotate">key বদলান</button>
+    </div>`;
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-bk]'); if (!b) return;
+    if (b.dataset.bk === 'copy') { try { await navigator.clipboard.writeText(code); toast('কোড কপি হয়েছে — Apps Script-এ পেস্ট করুন', 'ok'); } catch { toast('কপি হয়নি — "কোডটা দেখুন" খুলে হাতে কপি করুন', 'err'); } }
+    if (b.dataset.bk === 'rotate') { if (!(await confirmBox('নতুন key বানালে আগের Google Script আর কাজ করবে না — নতুন কোড কপি করে Script-এ আবার বসাতে হবে। বদলাবেন?'))) return; await post('/api/backup/rotate'); toast('key বদলানো হয়েছে — নতুন কোড কপি করে বসান', 'ok'); backupSettings(box); }
+  };
+  box.querySelector('#bkFile').onchange = async (e) => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    try {
+      let text;
+      if (/\.gz$/i.test(file.name) || file.type.includes('gzip')) {
+        if (!window.DecompressionStream) throw new Error('এই ব্রাউজারে .gz খোলা যায় না — Chrome দিয়ে চেষ্টা করুন');
+        text = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      } else text = await file.text();
+      let bk = JSON.parse(text);
+      const data = bk.data || bk; const blobs = bk.blobs || {};
+      if (!Array.isArray(data.sales) || !Array.isArray(data.users)) throw new Error('এটা MOAS Sales Track-এর ব্যাকআপ ফাইল নয়');
+      const when = bk.at ? new Date(Date.parse(bk.at) + 6 * 36e5).toISOString().replace('T', ' ').slice(0, 16) : 'অজানা সময়';
+      if (!(await confirmBox(`<b>সতর্কতা:</b> এখনকার সব ডেটা মুছে ${when}-এর ব্যাকআপের ডেটা বসবে (${data.sales.length}টা সেল, ${(data.clients || []).length}টা ক্লায়েন্ট)। ব্যাকআপের পরে যা যোগ হয়েছে সব হারাবে। নিশ্চিত?`, 'হ্যাঁ, ফেরত আনুন'))) return;
+      const password = prompt('নিশ্চিত করতে আপনার CEO পাসওয়ার্ড দিন'); if (!password) return;
+      toast('ফেরত আনা হচ্ছে… পেজ বন্ধ করবেন না', '', 8000);
+      await post('/api/backup/restore', { data, password });
+      const ids = Object.keys(blobs); let batch = {}; let size = 0;
+      for (const id of ids) {
+        batch[id] = blobs[id]; size += (blobs[id].data || '').length;
+        if (size > 3.5e6) { await post('/api/backup/restore-blobs', { blobs: batch, password }); batch = {}; size = 0; }
+      }
+      if (Object.keys(batch).length) await post('/api/backup/restore-blobs', { blobs: batch, password });
+      toast('ডেটা ফেরত আনা হয়েছে ✓ — আবার লগইন করতে হতে পারে', 'ok', 6000);
+      setTimeout(() => location.reload(), 1500);
+    } catch (err) { errToast(err); }
   };
 }
 async function dailySmsSettings(box) {
