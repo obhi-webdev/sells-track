@@ -17,7 +17,7 @@ export async function salesPage(el, { query }) {
   const html = `
   <div class="page-head"><div><h1>সেলস</h1><p>${monthName(S.month)}${closed ? ' · <span class="chip">' + icon('lock') + ' লক করা</span>' : ''}</p></div>
     <div class="row">
-      <a class="btn" href="/api/export/sales.csv${qs({ month: S.month, teamId })}">${icon('download')} Excel (CSV)</a>
+      <button class="btn" data-act="export">${icon('download')} Excel ডাউনলোড</button>
       ${S.user.role !== 'accounts' ? `<button class="btn primary" data-act="new">${icon('plus')} নতুন সেল</button>` : ''}
     </div></div>
   <div class="grid g4" style="margin-bottom:16px" id="summary"></div>
@@ -71,6 +71,7 @@ export async function salesPage(el, { query }) {
       </tr>`).join('') : `<tr><td colspan="11"><div class="empty"><div class="big">🔍</div>কোনো সেল পাওয়া যায়নি</div></td></tr>`;
   }
   mount(el, html, {
+    export: () => exportModal(teamId),
     new: () => openSaleForm({ onSaved: refresh }),
     open: (r) => openSaleDrawer(r.dataset.id),
   }, (root) => {
@@ -120,6 +121,37 @@ const hue = (n) => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + 
 const bnDigits = (v) => String(v || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
 
 // Open the client's WhatsApp with a ready invoice message + link (no copy-paste).
+// Excel download with a period picker: today / yesterday / last 5 or 7 days / this month / custom
+function exportModal(teamId) {
+  const RANGES = [['today', 'আজ'], ['yesterday', 'গতকাল'], ['5d', 'শেষ ৫ দিন'], ['7d', 'শেষ ৭ দিন'], ['month', 'এই মাস'], ['custom', 'তারিখ বাছাই']];
+  let range = 'today'; let kind = 'payments';
+  modal({
+    title: 'Excel ডাউনলোড',
+    body: `<div class="xp">
+      <b>কী ডাউনলোড করবেন</b>
+      <div class="xp-kinds">
+        <button type="button" data-k="payments" class="on"><span>${icon('banknote')}</span><div><b>লেনদেন (টাকা পাওয়া)</b><small>ঐ সময়ে যত টাকা এসেছে — প্রতিটা পেমেন্ট আলাদা লাইনে, TrxID, মাধ্যমসহ</small></div></button>
+        <button type="button" data-k="sales"><span>${icon('receipt')}</span><div><b>সেলস (ইনভয়েস)</b><small>ঐ সময়ে যত ইনভয়েস হয়েছে — মোট, পাওয়া, বাকিসহ</small></div></button>
+      </div>
+      <b>সময়</b>
+      <div class="xp-ranges">${RANGES.map(([k, l]) => `<button type="button" data-r="${k}" class="${k === range ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="form-grid xp-custom" hidden><label class="field">শুরু<input type="date" id="xpFrom" value="${S.today}"></label><label class="field">শেষ<input type="date" id="xpTo" value="${S.today}"></label></div>
+    </div>`,
+    foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>${icon('download')} ডাউনলোড</button>`,
+    onMount: (m, close) => {
+      m.addEventListener('click', (e) => {
+        const k = e.target.closest('[data-k]'); if (k) { kind = k.dataset.k; m.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === k)); }
+        const r = e.target.closest('[data-r]'); if (r) { range = r.dataset.r; m.querySelectorAll('[data-r]').forEach((x) => x.classList.toggle('on', x === r)); m.querySelector('.xp-custom').hidden = range !== 'custom'; }
+      });
+      m.querySelector('[data-ok]').onclick = () => {
+        const p = { teamId };
+        if (range === 'month') p.month = S.month; else if (range === 'custom') { p.from = m.querySelector('#xpFrom').value; p.to = m.querySelector('#xpTo').value; if (!p.from || !p.to) return toast('শুরু আর শেষের তারিখ দিন', 'err'); } else p.range = range;
+        location.href = `/api/export/${kind === 'sales' ? 'sales' : 'payments'}.csv${qs(p)}`;
+        close();
+      };
+    },
+  });
+}
 export async function sendInvoiceWA(saleId) {
   const w = window.open('about:blank', '_blank'); // open now so the browser doesn't block it
   try {

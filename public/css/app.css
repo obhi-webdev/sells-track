@@ -1541,3 +1541,13 @@ html.noscroll body { position: fixed; left: 0; right: 0; width: 100%; overflow: 
 .nt-team { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface-2); }
 .nt-team label { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; font-size: .88rem; }
 .nt-team input { height: 34px; }
+/* v35 · export picker */
+.xp { display: flex; flex-direction: column; gap: 10px; }
+.xp-kinds { display: grid; gap: 8px; }
+.xp-kinds button { display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); cursor: pointer; color: inherit; font: inherit; }
+.xp-kinds button > span { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); flex: none; }
+.xp-kinds button small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.xp-kinds button.on { border-color: var(--accent); background: var(--accent-soft); } .xp-kinds button.on > span { background: var(--accent); color: #fff; }
+.xp-ranges { display: flex; flex-wrap: wrap; gap: 8px; }
+.xp-ranges button { padding: 8px 14px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font: inherit; font-weight: 600; color: inherit; }
+.xp-ranges button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
