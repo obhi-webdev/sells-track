@@ -236,7 +236,7 @@ async function loadAlerts() {
     if (!badge) return;
     const n = list.filter((a) => a.type !== 'success').length;
     badge.textContent = n; badge.classList.toggle('hide', !n);
-    const cls = { warn: 'warn', danger: 'bad', info: 'info', success: 'good' };
+    const cls = { warn: 'warn', danger: 'bad', info: 'info', success: 'good', reward: 'good' };
     menu.innerHTML = list.length ? list.map((a) => `<a class="item" href="${a.link}"><span class="dot" style="margin-top:7px;background:var(--${cls[a.type] || 'info'})"></span><span>${esc(a.text)}</span></a>`).join('')
       : '<div class="item muted">সব ঠিক আছে — নতুন কিছু নেই ✓</div>';
     // Same page as now → hashchange won't fire, so re-render by hand (it looked like the tap did nothing).

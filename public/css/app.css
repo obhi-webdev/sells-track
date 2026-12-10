@@ -1551,3 +1551,11 @@ html.noscroll body { position: fixed; left: 0; right: 0; width: 100%; overflow: 
 .xp-ranges { display: flex; flex-wrap: wrap; gap: 8px; }
 .xp-ranges button { padding: 8px 14px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font: inherit; font-weight: 600; color: inherit; }
 .xp-ranges button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* v36 · offer results */
+.orp-note.ok { background: var(--good-soft); }
+.orp-mine { max-width: 980px; margin: 0 auto 12px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 16px 18px; border-radius: 16px; color: #fff; background: linear-gradient(135deg, #16A34A, #0E7490); box-shadow: 0 14px 30px -16px #16A34A; }
+.orp-mine > div small { display: block; opacity: .85; font-size: .8rem; } .orp-mine > div b { font-size: 2rem; font-family: Inter, system-ui, sans-serif; } .orp-mine > div span { display: block; opacity: .85; font-size: .82rem; }
+.orp-mine ul { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px; }
+.orp-mine li { display: flex; gap: 8px; align-items: center; background: rgba(255,255,255,.14); padding: 6px 10px; border-radius: 10px; font-size: .9rem; }
+.orp-mine li span { flex: 1; } .orp-mine li em { font-style: normal; font-size: .7rem; background: #fff; color: #15803D; padding: 1px 7px; border-radius: 99px; font-weight: 800; }
+.orp-t tr.mine td { background: #FFF7ED; }
