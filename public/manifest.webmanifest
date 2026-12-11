@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "MOAS BD Sales Track",
-  "short_name": "Sales Track",
+  "name": "MOAS BD",
+  "short_name": "MOAS BD",
   "description": "MOAS BD sales, payments and targets",
   "start_url": "/",
   "scope": "/",
@@ -10,8 +10,23 @@
   "background_color": "#FFFFFF",
   "theme_color": "#FF5C00",
   "icons": [
-    { "src": "/img/app-icon-v6-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/img/app-icon-v6-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/img/app-icon-v6-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/img/app-icon-v7-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/app-icon-v7-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/app-icon-v7-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
