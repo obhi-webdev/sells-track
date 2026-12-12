@@ -40,7 +40,9 @@ export function wireMoneyIn(root) {
     const body = box.querySelector('.mx-body');
     let d; try { d = await get('/api/money-in?range=' + range); } catch (e) { body.innerHTML = `<div class="mx-empty">${esc(e.message)}</div>`; return; }
     if (!d.count) { body.innerHTML = `<div class="mx-empty"><b>${fmtTk(0)}</b>${range === 'today' ? 'আজ এখনো কোনো পেমেন্ট আসেনি' : 'এই সময়ে কোনো পেমেন্ট নেই'}</div>`; return; }
-    const rows = d.methods.map((g) => ({ ...g, ...brand(g.method), pct: g.total / d.total }));
+    // one calm colour family (brand orange → light), biggest account darkest
+    const ramp = (i, n) => `hsl(22 ${92 - i * 6}% ${54 + (n > 1 ? (i / (n - 1)) * 30 : 0)}%)`;
+    const rows = d.methods.map((g, i, all) => ({ ...g, ...brand(g.method), color: ramp(i, all.length), pct: g.total / d.total }));
     // donut: conic segments with tiny gaps
     let acc = 0; const gap = rows.length > 1 ? 0.6 : 0;
     const stops = rows.map((r) => { const a0 = acc * 360 + gap; acc += r.pct; const a1 = acc * 360 - gap; return `${r.color} ${a0}deg ${a1}deg, transparent ${a1}deg ${acc * 360 + gap}deg`; }).join(', ');
@@ -55,7 +57,7 @@ export function wireMoneyIn(root) {
           <div class="mx-row ${openKey === r.method ? 'open' : ''}" data-mim="${esc(r.method)}">
             <button class="mx-main" type="button">
               <span class="mx-ic ${d.logos[r.method] ? 'img' : ''}" style="--c:${r.color}" ${d.canEdit ? `data-logo="${esc(r.method)}" title="ছবি বসাতে চাপুন"` : ''}>${d.logos[r.method] ? `<img src="${esc(d.logos[r.method])}" alt="">` : esc(r.mark)}${d.canEdit ? '<u></u>' : ''}</span>
-              <span class="mx-name"><b>${esc(r.method)}</b><small>${r.count}টা পেমেন্ট</small></span>
+              <span class="mx-name"><b>${esc(r.method)}</b><small>${r.count}টা পেমেন্ট · ${Math.round(r.pct * 100)}%</small><i class="mx-share"><i style="width:${Math.max(3, r.pct * 100)}%;background:${r.color}"></i></i></span>
               <span class="mx-amt">${fmtTk(r.total)}</span>
               <svg class="mx-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
             </button>
@@ -90,6 +92,8 @@ export function wireMoneyIn(root) {
     inp.click();
   };
   addEventListener('resize', () => { if (box.isConnected) seg(); });
+  const onFeed = () => { if (!box.isConnected) return removeEventListener('mst:feed', onFeed); draw(); };
+  addEventListener('mst:feed', onFeed);
   draw();
 }
 

@@ -18,6 +18,7 @@ import { offersPage } from './pages/offers.js';
 import { offerReportPage } from './pages/offer-report.js';
 import { awardsPage } from './pages/awards.js';
 import { mountOfferWidget, showOfferPopup, startOfferWatcher, markNav, flushCeleb } from './offers.js';
+import { startLiveFeed, stopLiveFeed } from './live-feed.js';
 
 const ROUTES = {
   '': { page: dashboardPage, title: 'ড্যাশবোর্ড' },
@@ -153,7 +154,7 @@ function shell() {
   // Bind the shell's click handlers ONCE. The shell is rebuilt after full-screen pages (invoice view);
   // binding again stacked a second listener, so the bell opened and closed on one tap and "নতুন সেল" opened twice.
   if (!root._shellBound) { root._shellBound = true; bind(root, {
-    logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; shellMounted = false; location.hash = '#/login'; render(); },
+    logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
     newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
     alerts: () => { const m = document.getElementById('alertMenu'); m.classList.toggle('hide'); if (!m.classList.contains('hide')) loadAlerts(); },
@@ -292,7 +293,7 @@ export async function render() {
   }
   loadAlerts();
   mountLeaderboard(document.getElementById('lbSide'));
-  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb();
+  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb(); startLiveFeed();
 }
 
 // New page → close any open pop-up (it would otherwise float over the next page)
