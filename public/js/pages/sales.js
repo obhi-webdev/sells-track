@@ -616,24 +616,7 @@ export async function openSaleDrawer(id) {
   });
 }
 
-export function openRefundForm(s) {
-  const max = s.paid - s.refunded;
-  modal({
-    title: 'রিফান্ড রিকোয়েস্ট',
-    body: `<form id="rf" class="stack"><p class="small muted">${esc(s.client.name)} · সর্বোচ্চ ${tk(max)} ফেরত দেওয়া যাবে। ${isCeo() ? 'CEO হিসেবে দিলে সাথে সাথে অ্যাপ্রুভ হবে।' : 'CEO অ্যাপ্রুভ করলে কার্যকর হবে।'}</p>
-      <label class="field">টাকা (৳)<input name="amount" type="number" min="1" max="${max}" value="${max}" required></label>
-      <label class="field">কারণ<select name="reasonType"><option value="client_cancel">ক্লায়েন্ট বাতিল করেছে</option><option value="ad_rejected">অ্যাড রিজেক্ট হয়েছে</option><option value="unused_dollar">খরচ না হওয়া ডলার ফেরত</option><option value="delivery_issue">সার্ভিস ডেলিভারিতে সমস্যা</option><option value="other">অন্যান্য</option></select></label>
-      <label class="field">বিস্তারিত<textarea name="reason" placeholder="কী হয়েছিল সংক্ষেপে লিখুন"></textarea></label></form>`,
-    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>রিকোয়েস্ট পাঠান</button>',
-    onMount: (m, close) => {
-      m.querySelector('[data-ok]').onclick = async (e) => {
-        await withBusy(e.target, async () => {
-          try { await post('/api/refunds', { saleId: s._id, ...formData(m.querySelector('#rf')) }); toast('রিফান্ড রিকোয়েস্ট পাঠানো হয়েছে', 'ok'); close(); refresh(); } catch (err) { errToast(err); }
-        });
-      };
-    },
-  });
-}
+export { openRefundForm } from './refunds.js';
 
 // ======================= INVOICE =======================
 export async function invoicePage(el, { arg }) {
