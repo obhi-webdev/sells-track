@@ -1,3 +1,4 @@
+import { moneyInShell, wireMoneyIn } from '../money-in.js';
 import { S, get, put, post, qs, modal, toast, errToast, withBusy, formData, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND } from '../ui.js';
 import { lineChart, barChart, hbars, donut, legend, color } from '../charts.js';
 import { openSaleDrawer } from './sales.js';
@@ -416,6 +417,7 @@ async function agencyDashboard(el, d) {
       ${kpi('রিফান্ড রেট', pct(s.refundRate, 1), `${s.refunds.pending}টা অপেক্ষমাণ`)}
     </div>` },
       { id: 'grid', html: `<div class="grid g2" id="wgrid">${arrange(widgets)}</div>` },
+      { id: 'moneyin', html: moneyInShell() },
     ])}`;
   mount(el, html, {
     ...customizeHandlers,
@@ -425,5 +427,5 @@ async function agencyDashboard(el, d) {
     companyTarget: () => companyTargetModal(d.company),
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
     profitSetup: () => openProfitSetup(),
-  }, (root) => { loadPeriod(root, '', d.company); wireMasonry(root); });
+  }, (root) => { loadPeriod(root, '', d.company); wireMasonry(root); wireMoneyIn(root); });
 }
