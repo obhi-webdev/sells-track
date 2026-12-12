@@ -17,6 +17,7 @@ import { mountLeaderboard, refreshLeaderboard } from './leaderboard.js';
 import { offersPage } from './pages/offers.js';
 import { offerReportPage } from './pages/offer-report.js';
 import { awardsPage } from './pages/awards.js';
+import { retentionPage } from './pages/retention.js';
 import { mountOfferWidget, showOfferPopup, startOfferWatcher, markNav, flushCeleb } from './offers.js';
 import { startLiveFeed, stopLiveFeed } from './live-feed.js';
 
@@ -28,6 +29,7 @@ const ROUTES = {
   offers: { page: offersPage, title: 'অফার' },
   'offer-report': { page: offerReportPage, title: 'অফার রিপোর্ট', bare: true },
   awards: { page: awardsPage, title: 'সম্মাননা' },
+  retention: { page: retentionPage, title: 'পুরোনো ক্লায়েন্ট' },
   ai: { page: ceoAiPage, title: 'CEO AI', ceo: true },
   sms: { page: smsPage, title: 'SMS রুম' },
   payments: { page: paymentsPage, title: 'পেমেন্ট', staff: true },
@@ -53,7 +55,7 @@ function navFor() {
   const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
   if (r === 'ceo') return [
     ['', [L('', 'home', 'ওভারভিউ'), L('offers', 'gift', 'অফার'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
+    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('retention', 'undo', 'পুরোনো ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
     ['ম্যানেজমেন্ট', [L('expense', 'receipt', 'খরচ', 'expense'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('awards', 'award', 'সম্মাননা'), L('settings', 'gear', 'সেটিংস')]],
   ];
