@@ -1812,3 +1812,9 @@ html.noscroll body { position: fixed; left: 0; right: 0; width: 100%; overflow: 
 .rf-ev { display: flex; gap: 10px; } .rf-ev i { width: 10px; height: 10px; border-radius: 50%; background: #16A34A; margin-top: 5px; flex: none; }
 .rf-ev b { display: block; font-size: .86rem; } .rf-ev small { color: var(--muted); font-size: .74rem; } .rf-ev p { margin: 3px 0 0; font-size: .82rem; }
 .rf-proof-box { margin-top: 14px; } .rf-proof-box img { width: 100%; border-radius: 12px; border: 1px solid var(--border); }
+/* v45 · password vault */
+.pwv { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.pwv-r { display: flex; align-items: center; gap: 10px; padding: 10px 14px; } .pwv-r + .pwv-r { border-top: 1px solid var(--border); }
+.pwv-r > div { flex: 1; min-width: 0; } .pwv-r b { display: block; font-size: .92rem; } .pwv-r small { color: var(--muted); font-size: .74rem; }
+.pwv-r code { font: 600 .95rem/1 ui-monospace, Menlo, Consolas, monospace; background: var(--surface-2); padding: 6px 10px; border-radius: 8px; min-width: 110px; text-align: center; }
+.sidebar-foot.nav { display: flex; flex-direction: column; }

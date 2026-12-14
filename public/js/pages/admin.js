@@ -64,21 +64,54 @@ function showPassword(username, password) {
     onMount: (m) => { m.querySelector('[data-copy]').onclick = () => { navigator.clipboard.writeText(`ইউজার: ${username}\nপাসওয়ার্ড: ${password}`).then(() => toast('কপি হয়েছে', 'ok')); }; },
   });
 }
+// CEO sets a login's password: type one, or let the app make one
+function setPwModal(userId, username, after) {
+  modal({
+    title: `পাসওয়ার্ড সেট — ${esc(username || '')}`,
+    body: `<div class="stack"><p class="small muted">নিজে একটা সহজ পাসওয়ার্ড লিখে দিন, অথবা "অটো বানান" চাপুন। পুরোনো পাসওয়ার্ড আর কাজ করবে না। সেট করা পাসওয়ার্ড "সব পাসওয়ার্ড দেখুন"-এ সেভ থাকবে।</p>
+      <label class="field">নতুন পাসওয়ার্ড <span class="hint">অন্তত ৪ অক্ষর, স্পেস ছাড়া</span><div class="row" style="gap:6px"><input id="npw" type="text" autocomplete="off" placeholder="যেমন alpha2026" style="flex:1"><button type="button" class="btn" data-gen>অটো বানান</button></div></label></div>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ করুন</button>',
+    onMount: (m, close) => {
+      m.querySelector('[data-gen]').onclick = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let x = ''; const a = crypto.getRandomValues(new Uint8Array(8)); a.forEach((n) => { x += c[n % c.length]; }); m.querySelector('#npw').value = x; };
+      m.querySelector('[data-ok]').onclick = (e) => withBusy(e.target, async () => {
+        const pw = m.querySelector('#npw').value.trim(); if (!pw) return toast('পাসওয়ার্ড লিখুন বা "অটো বানান" চাপুন', 'err');
+        try { const r = await post(`/api/users/${userId}/reset`, { password: pw }); close(); showPassword(r.username, r.password); after && after(); } catch (err) { errToast(err); }
+      });
+    },
+  });
+}
+// CEO: every saved login password (asks for the CEO password first)
+async function viewPasswords() {
+  const pw = prompt('নিশ্চিত করতে আপনার CEO পাসওয়ার্ড দিন'); if (!pw) return;
+  let list; try { list = await post('/api/users/passwords', { password: pw }); } catch (e) { return errToast(e); }
+  modal({
+    title: 'সেভ করা পাসওয়ার্ড', wide: true,
+    body: `<p class="small muted">শুধু আপনি দেখতে পাচ্ছেন। কেউ নিজে পাসওয়ার্ড বদলালে এখানে নতুনটা চলে আসে। "জানা নেই" মানে আগের সিস্টেমে সেট — সে পরের বার লগইন করলেই এখানে চলে আসবে, অথবা "পাসওয়ার্ড সেট" দিয়ে নতুন দিন।</p>
+      <div class="pwv">${list.map((u) => `<div class="pwv-r"><div><b>${esc(u.name || u.username)}</b><small>${esc(u.username)}${u.passSetAt ? ` · ${u.passSetBy === 'self' ? 'নিজে বদলেছে' : 'CEO সেট'} ${dateFmt(u.passSetAt)}` : ''}</small></div>
+        ${u.password ? `<code data-pw="${esc(u.password)}">••••••</code><button class="btn sm" data-show>দেখুন</button><button class="btn sm" data-cp="${esc(u.username)}">কপি</button>` : '<span class="faint small">জানা নেই</span>'}</div>`).join('')}</div>`,
+    onMount: (m) => m.addEventListener('click', (e) => {
+      const r = e.target.closest('.pwv-r'); if (!r) return; const code = r.querySelector('code');
+      if (e.target.closest('[data-show]')) { const on = code.textContent !== code.dataset.pw; code.textContent = on ? code.dataset.pw : '••••••'; e.target.textContent = on ? 'লুকান' : 'দেখুন'; }
+      const cp = e.target.closest('[data-cp]'); if (cp) navigator.clipboard.writeText(`ইউজার: ${cp.dataset.cp}\nপাসওয়ার্ড: ${code.dataset.pw}`).then(() => toast('কপি হয়েছে', 'ok'));
+    }),
+  });
+}
 export async function teamsPage(el) {
   const users = await get('/api/users');
-  const html = `<div class="page-head"><div><h1>টিম ও লগইন</h1><p>প্রতিটা টিমের একটা লগইন। মেম্বার যোগ/বাদ, টিম বদল, পাসওয়ার্ড রিসেট এখান থেকে।</p></div>
-    <button class="btn primary" data-act="addTeam">${icon('plus')} নতুন টিম</button></div>
+  const pwInfo = (u) => `${u.resetRequestedAt ? '<span class="chip bad">পাসওয়ার্ড ভুলে গেছে</span> ' : ''}<span class="muted">${u.passSetAt ? `পাসওয়ার্ড ${u.passSetBy === 'self' ? 'নিজে বদলেছে' : 'CEO সেট করেছেন'} · ${dateFmt(u.passSetAt)}` : 'পাসওয়ার্ড আগের সিস্টেমে সেট'}</span>`;
+  const html = `<div class="page-head"><div><h1>টিম ও লগইন</h1><p>প্রতিটা টিমের একটা লগইন। মেম্বার যোগ/বাদ, টিম বদল, পাসওয়ার্ড সেট এখান থেকে।</p></div>
+    <div class="row"><button class="btn" data-act="viewPw">${icon('key')} সব পাসওয়ার্ড দেখুন</button><button class="btn primary" data-act="addTeam">${icon('plus')} নতুন টিম</button></div></div>
   <div class="grid g2">${S.teams.map((t) => {
     const u = users.find((x) => x.teamId === t._id);
     const mem = S.members.filter((m) => m.teamId === t._id);
     return `<div class="card" style="${t.active === false ? 'opacity:.6' : ''}"><div class="card-head"><h2 class="row"><i class="dot" style="background:${t.color}"></i>${esc(t.name)}</h2>
       <div class="row"><span class="chip">${t.mode === 'shared' ? 'শেয়ার্ড' : 'ইন্ডিভিজুয়াল'}</span><button class="btn sm" data-act="editTeam" data-id="${t._id}">${icon('edit')}</button></div></div>
-      ${u ? `<div class="row between small" style="padding:8px 10px;background:var(--surface-2);border-radius:10px"><span>${icon('key', 'ico')} লগইন: <b>${esc(u.username)}</b> ${u.active ? '' : '<span class="chip bad">বন্ধ</span>'}<br><span class="muted">শেষ লগইন: ${u.lastLogin ? timeAgo(u.lastLogin) : 'কখনো না'}</span></span>
-        <span class="row"><button class="btn sm" data-act="reset" data-id="${u._id}">পাসওয়ার্ড রিসেট</button><button class="btn sm" data-act="toggleUser" data-id="${u._id}" data-on="${u.active ? 1 : 0}">${u.active ? 'লগইন বন্ধ' : 'চালু'}</button></span></div>` : t.kind === 'ceo' ? '<div class="small muted">CEO লগইন দিয়েই এই টিমে সেল এন্ট্রি দিন।</div>' : ''}
+      ${u ? `<div class="row between small" style="padding:8px 10px;background:var(--surface-2);border-radius:10px"><span>${icon('key', 'ico')} লগইন: <b>${esc(u.username)}</b> ${u.active ? '' : '<span class="chip bad">বন্ধ</span>'}<br><span class="muted">শেষ লগইন: ${u.lastLogin ? timeAgo(u.lastLogin) : 'কখনো না'}</span><br>${pwInfo(u)}</span>
+        <span class="row"><button class="btn sm ${u.resetRequestedAt ? 'primary' : ''}" data-act="reset" data-id="${u._id}" data-user="${esc(u.username)}">পাসওয়ার্ড সেট</button><button class="btn sm" data-act="toggleUser" data-id="${u._id}" data-on="${u.active ? 1 : 0}">${u.active ? 'লগইন বন্ধ' : 'চালু'}</button></span></div>` : t.kind === 'ceo' ? '<div class="small muted">CEO লগইন দিয়েই এই টিমে সেল এন্ট্রি দিন।</div>' : ''}
       <div style="margin-top:8px">${mem.map(memberCard).join('') || '<div class="small muted">কোনো মেম্বার নেই</div>'}</div>
       <button class="btn sm" style="margin-top:8px" data-act="addMember" data-team="${t._id}">${icon('plus')} মেম্বার</button></div>`;
   }).join('')}
-  <div class="card"><h2>অন্যান্য লগইন</h2>${users.filter((u) => !u.teamId).map((u) => `<div class="list-item"><span class="avatar">${icon(u.role === 'ceo' ? 'shield' : 'card')}</span><div class="grow"><b>${esc(u.name)}</b><div class="small muted">${esc(u.username)} · ${u.role === 'ceo' ? 'CEO' : 'Accounts — পেমেন্ট ভেরিফাই, রিফান্ড ফেরত, বোনাস; raw profit দেখে না'}</div></div>${u.role !== 'ceo' ? `<button class="btn sm" data-act="reset" data-id="${u._id}">রিসেট</button>` : ''}</div>`).join('')}</div></div>`;
+  <div class="card"><h2>অন্যান্য লগইন</h2>${users.filter((u) => !u.teamId).map((u) => `<div class="list-item"><span class="avatar">${icon(u.role === 'ceo' ? 'shield' : 'card')}</span><div class="grow"><b>${esc(u.name)}</b><div class="small muted">${esc(u.username)} · ${u.role === 'ceo' ? 'CEO' : 'Accounts — পেমেন্ট ভেরিফাই, রিফান্ড ফেরত, বোনাস; raw profit দেখে না'}</div></div>${u.role !== 'ceo' ? `<div class="right"><button class="btn sm ${u.resetRequestedAt ? 'primary' : ''}" data-act="reset" data-id="${u._id}" data-user="${esc(u.username)}">পাসওয়ার্ড সেট</button><div class="tiny" style="margin-top:4px">${pwInfo(u)}</div></div>` : ''}</div>`).join('')}</div></div>`;
   mount(el, html, {
     addTeam: () => modal({
       title: 'নতুন টিম',
@@ -99,7 +132,8 @@ export async function teamsPage(el) {
         onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { const f = m.querySelector('#tf'); await put('/api/teams/' + t._id, { ...formData(f), active: f.active.checked }); close(); refresh(); } catch (e) { errToast(e); } }; },
       });
     },
-    reset: async (b) => { if (!(await confirmBox('নতুন পাসওয়ার্ড তৈরি করবেন? পুরানোটা আর কাজ করবে না।'))) return; const r = await post(`/api/users/${b.dataset.id}/reset`); showPassword(r.username, r.password); },
+    reset: (b) => setPwModal(b.dataset.id, b.dataset.user, refresh),
+    viewPw: () => viewPasswords(),
     toggleUser: async (b) => { await put('/api/users/' + b.dataset.id, { active: b.dataset.on !== '1' }); refresh(); },
     addMember: (b) => memberForm(null, b.dataset.team),
     editMember: (b) => memberForm(S.members.find((m) => m._id === b.dataset.id)),

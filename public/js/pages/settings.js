@@ -79,7 +79,7 @@ export async function settingsPage(el) {
     </div>
     <div class="card"><h2>${icon('key', 'ico')} পাসওয়ার্ড বদল</h2>${S.user.role === 'team' ? '<p class="small muted">এই লগইন পুরো টিম শেয়ার করে — বদলালে টিমের সবাইকে জানিয়ে দিন।</p>' : ''}
       <form id="pw" class="stack" style="margin-top:10px"><label class="field">বর্তমান পাসওয়ার্ড<input type="password" name="current" autocomplete="current-password" required></label>
-      <label class="field">নতুন পাসওয়ার্ড (৮+ অক্ষর)<input type="password" name="next" autocomplete="new-password" minlength="8" required></label><button class="btn primary">পাসওয়ার্ড বদলান</button></form></div>
+      <label class="field">নতুন পাসওয়ার্ড (৪+ অক্ষর)<input type="password" name="next" autocomplete="new-password" minlength="4" required></label><button class="btn primary">পাসওয়ার্ড বদলান</button></form></div>
     ${ceo ? `
     <div class="card"><h2>${icon('dollar', 'ico')} ব্যবসার নিয়ম</h2>
       <form id="biz" class="form-grid" style="margin-top:10px">

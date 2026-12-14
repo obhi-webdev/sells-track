@@ -1,4 +1,4 @@
-import { S, get, post, put, esc, icon, toast, errToast, isCeo, isStaff, isTeam, myTeam, monthName, teamOptions, bind, formData, lockScroll, unlockScroll } from './ui.js';
+import { S, get, post, put, esc, icon, modal, toast, errToast, isCeo, isStaff, isTeam, myTeam, monthName, teamOptions, bind, formData, lockScroll, unlockScroll } from './ui.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { salesPage, openSaleForm, invoicePage } from './pages/sales.js';
 import { clientsPage } from './pages/clients.js';
@@ -103,11 +103,12 @@ function loginView() {
         <label class="field">ইউজার আইডি<input name="username" autocomplete="username" required autocapitalize="none"></label>
         <label class="field">পাসওয়ার্ড<input name="password" type="password" autocomplete="current-password" required></label>
         <button class="btn primary" style="width:100%;height:44px">লগইন</button>
-        <p class="small muted center">পাসওয়ার্ড ভুলে গেলে CEO-কে রিসেট করতে বলুন।</p>
+        <p class="small muted center"><a href="#" id="forgotPw">পাসওয়ার্ড ভুলে গেছেন?</a></p>
       </form>
     </div>
   </div>`;
   document.querySelectorAll('.lang-switch button').forEach((b) => b.addEventListener('click', () => { setLang(b.dataset.l); document.querySelectorAll('.lang-switch button').forEach((x) => x.classList.toggle('on', x === b)); }));
+  document.getElementById('forgotPw').onclick = (e) => { e.preventDefault(); forgotModal(document.querySelector('#loginForm [name=username]').value); };
   const f = document.getElementById('loginForm');
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -122,6 +123,34 @@ function loginView() {
   };
 }
 
+function forgotModal(username) {
+  modal({
+    title: 'পাসওয়ার্ড ভুলে গেছেন?',
+    body: `<div class="stack"><p class="small muted">আপনার ইউজার আইডি দিন। CEO-র কাছে নোটিফিকেশন যাবে, উনি নতুন পাসওয়ার্ড সেট করে আপনাকে জানাবেন।</p>
+      <label class="field">ইউজার আইডি<input id="fgU" value="${esc(username || '')}" autocapitalize="none"></label></div>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>CEO-কে জানান</button>',
+    onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { const u = m.querySelector('#fgU').value.trim(); if (!u) return toast('ইউজার আইডি দিন', 'err'); try { await post('/api/auth/forgot', { username: u }); close(); toast('CEO-কে জানানো হয়েছে — নতুন পাসওয়ার্ড পেলে সেটা দিয়ে লগইন করুন', 'ok', 6000); } catch (err) { errToast(err); } }; },
+  });
+}
+function changePwModal() {
+  modal({
+    title: 'পাসওয়ার্ড বদলান',
+    body: `<form id="cpw" class="stack">
+      <label class="field">বর্তমান পাসওয়ার্ড<input type="password" name="current" autocomplete="current-password" required></label>
+      <label class="field">নতুন পাসওয়ার্ড <span class="hint">অন্তত ৪ অক্ষর</span><input type="password" name="next" autocomplete="new-password" required></label>
+      <label class="field">আবার নতুন পাসওয়ার্ড<input type="password" name="again" autocomplete="new-password" required></label>
+      <label class="row small"><input type="checkbox" id="cpwShow" style="width:auto"> পাসওয়ার্ড দেখান</label></form>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>বদলান</button>',
+    onMount: (m, close) => {
+      m.querySelector('#cpwShow').onchange = (e) => m.querySelectorAll('#cpw input[name]').forEach((i) => { i.type = e.target.checked ? 'text' : 'password'; });
+      m.querySelector('[data-ok]').onclick = async () => {
+        const d = formData(m.querySelector('#cpw'));
+        if (d.next !== d.again) return toast('দুইবার একই নতুন পাসওয়ার্ড দিন', 'err');
+        try { await put('/api/me/password', { current: d.current, next: d.next }); close(); toast('পাসওয়ার্ড বদলানো হয়েছে ✓', 'ok'); } catch (err) { errToast(err); }
+      };
+    },
+  });
+}
 let shellMounted = false;
 function shell() {
   const team = myTeam();
@@ -138,7 +167,7 @@ function shell() {
       <div class="brand"><img class="brand-logo" src="/img/logo-icon.webp" alt=""><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
       <div class="lb-slot" id="lbSide"></div>
       <nav class="nav">${nav}</nav>
-      <div class="sidebar-foot nav"><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
+      <div class="sidebar-foot nav"><a href="#" data-act="myPw">${icon('key')}<span class="lbl">পাসওয়ার্ড বদলান</span></a><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
     </aside>
     <div class="main">
       <header class="topbar no-print">
@@ -157,6 +186,7 @@ function shell() {
   // Bind the shell's click handlers ONCE. The shell is rebuilt after full-screen pages (invoice view);
   // binding again stacked a second listener, so the bell opened and closed on one tap and "নতুন সেল" opened twice.
   if (!root._shellBound) { root._shellBound = true; bind(root, {
+    myPw: () => changePwModal(),
     logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
     newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
