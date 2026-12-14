@@ -1,4 +1,4 @@
-import { dynCompanyHero, dynTeamGoals } from '../look.js';
+import { dynCompanyHero, dynTeamGoals, isClassic } from '../look.js';
 import { moneyInShell, wireMoneyIn } from '../money-in.js';
 import { S, get, put, post, qs, modal, toast, errToast, withBusy, formData, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND } from '../ui.js';
 import { lineChart, barChart, hbars, donut, legend, color, wireCharts } from '../charts.js';
@@ -421,6 +421,7 @@ async function agencyDashboard(el, d) {
     if (!(s.targets || []).length) checklist.push([`${monthName(S.month)} মাসের টার্গেট ও বোনাস সেট করুন`, '#/targets']);
     if (!s.budget.usd) checklist.push(['টিমগুলোর মার্কেটিং বাজেট সেট করুন', '#/budget']);
   }
+  if (isClassic()) return classicAgency(el, d, { teams, svc, trendSeries, checklist, ceo });
   const widgets = {
     board: widgetShell('board', 'টিম লিডারবোর্ড', `<div class="table-wrap"><table class="t cards"><thead><tr><th>টিম</th><th class="num">সেলস</th><th class="num">পরিবর্তন</th><th class="num">টার্গেট</th><th class="num">নতুন ক্লায়েন্ট</th><th class="num">বাকি</th><th class="num">বাজেট বার্ন</th><th class="num">খরচ/ক্লায়েন্ট</th>${ceo ? '<th class="num">প্রফিট</th><th class="num">মার্জিন</th>' : '<th>ব্যান্ড</th>'}</tr></thead><tbody>
       ${teams.sort((a, b) => b.net - a.net).map((t) => `<tr class="click" data-act="pickTeam" data-id="${t.teamId}"><td data-l="টিম"><span class="row nowrap"><i class="dot" style="background:${t.color}"></i><b>${esc(t.name)}</b></span></td>
@@ -473,4 +474,115 @@ async function agencyDashboard(el, d) {
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
     profitSetup: () => openProfitSetup(),
   }, (root) => { loadPeriod(root, '', d.company); wireMasonry(root); wireMoneyIn(root); wireTrend(root, d, trendSeries); });
+}
+
+// =================== CLASSIC design: CEO / Accounts overview ===================
+// Same data as the dynamic overview, laid out like the approved design (white cards, gauge, clean table).
+const ARC = Math.PI * 78;
+function cxGauge(c) {
+  const p = Math.max(0, Math.min(100, c.pct || 0));
+  const live = c.elapsed < c.days; const exp = live ? Math.round((c.elapsed / c.days) * 100) : 100;
+  const a = Math.PI * (1 - exp / 100); const mk = (r) => `${(100 + r * Math.cos(a)).toFixed(1)},${(100 - r * Math.sin(a)).toFixed(1)}`;
+  return `<svg width="200" height="112" viewBox="0 0 200 112" aria-hidden="true"><path d="M22 100 A78 78 0 0 1 178 100" fill="none" stroke="var(--border)" stroke-width="16" stroke-linecap="round"/><path class="cx-arc" d="M22 100 A78 78 0 0 1 178 100" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${((p / 100) * ARC).toFixed(1)} 999"/>${live ? `<path d="M${mk(66)} L${mk(92)}" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>` : ''}</svg>`;
+}
+function cxTarget(c) {
+  if (!c || !(c.target > 0)) {
+    return `<div class="card cx-target cx-empty">${icon('target')}<b>কোম্পানির টার্গেট দেওয়া হয়নি</b><span class="small muted">মাসের টার্গেট দিলে এখানে মিটারে দেখাবে — কতটা হলো, প্রতিদিন কত লাগবে</span>${isCeo() ? '<button class="btn primary sm" data-act="companyTarget">টার্গেট দিন</button>' : ''}</div>`;
+  }
+  const p = c.pct || 0; const live = c.elapsed < c.days;
+  const exp = live ? Math.round((c.elapsed / c.days) * 100) : 100;
+  const daysLeft = Math.max(0, c.days - c.elapsed); const perDay = daysLeft ? Math.max(0, c.left) / daysLeft : 0;
+  const diff = Math.round(p - exp);
+  const tag = p >= 100 ? ['good', 'টার্গেট পূরণ ✓'] : diff >= 0 ? ['good', `গতির চেয়ে ${diff}% এগিয়ে`] : ['bad', `গতির চেয়ে ${-diff}% পিছিয়ে`];
+  return `<div class="card cx-target">
+    <div class="cx-th"><h2>কোম্পানির টার্গেট</h2><span class="cx-tag ${tag[0]}">${tag[1]}</span>${isCeo() ? `<button class="btn sm icon" data-act="companyTarget" title="টার্গেট বদলান">${icon('edit')}</button>` : ''}</div>
+    <div class="cx-gauge">${cxGauge(c)}<div class="cx-gv"><b class="num">${pct(p)}</b><span>পূরণ</span></div></div>
+    <div class="cx-gt"><b class="num">${tk(c.achieved)}</b> <span>/ <span class="num">${tk(c.target)}</span></span></div>
+    ${live ? `<div class="cx-gn">কালো দাগ = আজ পর্যন্ত যতটা হওয়ার কথা (${pct(exp)})</div>` : ''}
+    <div class="cx-gs"><div><span>বাকি</span><b class="num">${tk(Math.max(0, c.left))}</b></div><div class="hot"><span>${live ? 'প্রতিদিন লাগবে' : 'মাস শেষ'}</span><b class="num">${live ? tk(perDay) : pct(p)}</b></div></div>
+  </div>`;
+}
+const CX_KPI = [['sales', 'sales', 'সব সেলস', '#/sales'], ['card', 'card', 'পেমেন্ট', '#/payments'], ['userPlus', 'users', 'ক্লায়েন্ট', '#/clients'], ['clock', 'sales', 'বাকির তালিকা', '#/sales']];
+function cxKpi(i, label, value, foot) {
+  const [ic, , link, href] = CX_KPI[i];
+  return `<a class="cx-kpi ${i === 0 ? 'hot' : ''}" href="${href}"><div class="cx-kb"><div class="cx-kh"><span class="cx-ki">${icon(ic)}</span><span>${label}</span></div><div class="cx-kv num">${value}</div><div class="cx-kf">${foot}</div></div><div class="cx-kl"><span>${link}</span>${icon('arrowRight')}</div></a>`;
+}
+function cxProfit(s) {
+  if (!isCeo() || !('grossProfit' in s)) return '';
+  const cost = S.showMoney ? tk(s.net - s.grossProfit) : null; const opex = S.showMoney ? tk(s.grossProfit - s.finalProfit) : null;
+  const val = (v) => v != null ? `<b class="num">${v}</b>` : '<b class="cx-mask">••••••</b>';
+  const tile = (label, v, sub, cls = '') => `<div class="cx-pt ${cls}"><span>${label}</span>${val(v)}<small>${sub}</small></div>`;
+  return `<section class="card cx-profit"><div class="cx-ph"><div class="grow"><h2>প্রফিট হিসাব — শুধু CEO</h2><div class="sub">সেলস থেকে ধাপে ধাপে আপনার হাতে কত থাকে</div></div>${eyeBtn()}<button class="btn sm" data-act="profitSetup">${icon('gear')} সেটআপ</button></div>
+    <div class="cx-prow">${tile('মোট সেলস', tk(s.net), `${s.salesCount}টা সেল`)}<i>−</i>${tile('সরাসরি খরচ', cost, 'মালামাল, ডলার, প্যানেল')}<i>−</i>${tile('অপারেটিং খরচ', opex, 'বেতন, অফিস, বিল')}<i>=</i>${tile('নেট প্রফিট', S.showMoney ? tk(s.finalProfit) : null, S.showMoney && s.net > 0 ? `নেট মার্জিন ${pct((s.finalProfit / s.net) * 100, 1)}` : 'সব বাদে যা থাকে', 'net')}</div></section>`;
+}
+function cxBoard(teams, ceo) {
+  const list = teams.slice().sort((a, b) => b.net - a.net);
+  return `<section class="card cx-board"><div class="cx-bh"><div class="grow"><h2>টিম লিডারবোর্ড</h2><div class="sub">কোনো টিমে চাপ দিলে সেই টিমের ড্যাশবোর্ড খুলবে</div></div></div>
+    <div class="cx-tr cx-thd"><span>#</span><span>টিম</span><span>সেলস</span><span>পরিবর্তন</span><span>টার্গেট পূরণ</span><span>নতুন ক্লায়েন্ট</span><span>বাকি</span><span>${ceo ? 'প্রফিট' : 'ব্যান্ড'}</span></div>
+    ${list.map((t, i) => `<div class="cx-tr click" data-act="pickTeam" data-id="${t.teamId}"><span class="cx-rk ${i === 0 ? 'top' : ''}">${i + 1}</span><span class="cx-tn"><i class="dot" style="background:${t.color}"></i>${esc(t.name)}</span>
+      <b class="num">${tk(t.net)}</b><span class="num">${deltaHtml(t.change)}</span>
+      <span class="cx-tp">${t.targetPct != null ? `<span class="cx-tb"><i style="width:${Math.min(100, t.targetPct)}%;background:${t.color}"></i></span><span class="num">${pct(t.targetPct)}</span>` : '<span class="muted">—</span>'}</span>
+      <span class="num">${t.newClients}</span><span class="num">${t.due ? `<span style="color:var(--warn)">${tk(t.due)}</span>` : '—'}</span><span class="num">${ceo ? secret(t.profit) : bandChip(t.band)}</span></div>`).join('')}</section>`;
+}
+function cxServices(svc) {
+  const total = svc.reduce((a, x) => a + x.value, 0) || 1;
+  const top = svc.slice(0, 3); const cols = ['var(--accent)', '#FF9F0A', '#30B0C7'];
+  const rings = top.map((x, i) => { const r = 48 - i * 14; const c = 2 * Math.PI * r; return `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${cols[i]}" stroke-opacity=".15" stroke-width="11"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${cols[i]}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${((x.value / total) * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)"/>`; }).join('');
+  return `<div class="card cx-svc"><h2>সার্ভিস অনুযায়ী সেলস</h2><div class="sub">মোট সেলসের কত ভাগ কোন সার্ভিস থেকে</div>
+    ${top.length ? `<div class="cx-sv"><svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">${rings}</svg><div>${top.map((x, i) => `<div class="cx-sl"><span>${esc(x.label)}</span><div><b class="num" style="color:${cols[i]}">${pct((x.value / total) * 100)}</b> <small class="num">${tk(x.value)}</small></div></div>`).join('')}</div></div>
+    ${svc.length > 3 ? `<div class="small muted" style="margin-top:10px">আরও ${svc.length - 3}টা সার্ভিস · মোট ${tk(total)}</div>` : ''}` : '<div class="empty small">এই মাসে কোনো সেল নেই</div>'}</div>`;
+}
+async function cxLoadIncome(root, company) {
+  const box = root.querySelector('#cxIncome'); const tabs = root.querySelector('#cxTabs'); if (!box || !tabs) return;
+  let range = localStorage.getItem('mst.range') || 'today';
+  const draw = async () => {
+    tabs.querySelectorAll('[data-range]').forEach((b) => b.classList.toggle('on', b.dataset.range === range));
+    tabs.querySelector('.cx-custom').classList.toggle('hide', range !== 'custom');
+    box.classList.add('loading');
+    try {
+      const q = { range };
+      if (range === 'custom') { q.from = tabs.querySelector('#cxFrom').value || S.today; q.to = tabs.querySelector('#cxTo').value || S.today; }
+      const p = await get('/api/period' + qs(q));
+      const span = p.from === p.to ? dateFmt(p.from) : `${dateFmt(p.from)} – ${dateFmt(p.to)}`;
+      box.innerHTML = `<div class="cx-ih"><div><div class="cx-il">${RANGE_TITLE[range]} · ${span}</div><div class="cx-iv num">${tk(p.sales)}</div>
+          <div class="cx-is">${p.count}টা সেল · ${p.newClients} জন নতুন ক্লায়েন্ট${p.usd ? ` · ${usd(p.usd)} ডলার কেনা` : ''}</div></div>
+          ${company && company.target > 0 ? `<span class="cx-tag good">মাসের টার্গেটের ${pct(company.pct)}</span>` : ''}</div>
+        <div class="cx-mini"><div><span>ইনভয়েস হয়েছে</span><b class="num">${tk(p.invoiced != null ? p.invoiced : p.sales)}</b></div><div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div><div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>${'profit' in p ? `<div><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}</div>
+        ${p.byTeam && p.byTeam.length ? `<div class="cx-chips">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name)} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}`;
+    } catch (e) { box.innerHTML = `<div class="small muted">${esc(e.message)}</div>`; }
+    box.classList.remove('loading');
+  };
+  tabs.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { range = b.dataset.range; localStorage.setItem('mst.range', range); if (range !== 'custom') draw(); else { tabs.querySelector('.cx-custom').classList.remove('hide'); tabs.querySelectorAll('[data-range]').forEach((x) => x.classList.toggle('on', x === b)); } }));
+  tabs.querySelector('#cxFrom').value = S.today.slice(0, 8) + '01'; tabs.querySelector('#cxTo').value = S.today;
+  tabs.querySelector('#cxGo').addEventListener('click', draw);
+  draw();
+}
+function classicAgency(el, d, { teams, svc, trendSeries, checklist, ceo }) {
+  const s = d.stats;
+  const html = `
+    <div class="page-head"><div><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><p>${monthName(S.month)} — সব টিম মিলিয়ে</p></div>
+      <div class="row">${ceo ? `<a class="btn sm cx-dark" href="#/print">${icon('print')} মাসিক PDF</a>` : ''}</div></div>
+    <div class="cx-tabs" id="cxTabs"><div class="cx-seg">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
+      <div class="cx-custom hide"><input type="date" id="cxFrom"><span>→</span><input type="date" id="cxTo"><button type="button" class="btn sm" id="cxGo">দেখুন</button></div></div>
+    <section class="cx-top"><div class="card cx-income" id="cxIncome"><div class="period-skel"></div></div>${cxTarget(d.company)}</section>
+    ${checklist.length ? `<div class="card cx-check"><b>শুরু করার আগে ${checklist.length}টা কাজ বাকি</b>${checklist.map(([t, l]) => `<a href="${l}">${icon('checkCircle')} ${esc(t)}</a>`).join('')}</div>` : ''}
+    ${d.teamOfMonth ? `<div class="cx-best"><span class="cx-ki">${icon('trophy')}</span><div class="grow">এই মাসের সেরা টিম: <b>${esc(d.teamOfMonth.name)}</b> <span class="muted">— টার্গেটের ${pct(d.teamOfMonth.pct)}</span></div></div>` : ''}
+    <div class="cx-kpis">
+      ${cxKpi(0, 'মোট সেলস', tk(s.net), `ইনভয়েস ${tk(s.invoiced || 0)} · বাকি ${tk(s.due)}`)}
+      ${cxKpi(1, 'সংগ্রহ (ভেরিফাইড)', tk(s.verified), `মোট পাওয়া ${tk(s.collected)}`)}
+      ${cxKpi(2, 'নতুন ক্লায়েন্ট', `${s.newClients} জন`, `${tk(s.newClientSales)} এসেছে নতুনদের থেকে`)}
+      ${cxKpi(3, 'বাকি টাকা', tk(s.due), `রিফান্ড ${tk(s.refunds.amount)} (${s.refunds.count}টা)`)}
+    </div>
+    ${cxProfit(s)}
+    ${cxBoard(teams, ceo)}
+    <div class="cx-two"><div class="card cx-chart"><div class="cx-ch"><div class="grow"><h2>সেলসের ট্রেন্ড</h2></div>${trendSeg()}</div><div data-trbody>${monthTrend(d, trendSeries)}</div></div>
+      <div class="card cx-chart"><h2>এই মাসের গতি</h2><div class="sub" style="margin-bottom:8px">মাসের শুরু থেকে জমা সেলস — টার্গেটের সোজা পথের সাথে</div>${trendBlock(d, s.daily.length)}</div></div>
+    <div class="cx-two">${moneyInShell()}${cxServices(svc)}</div>`;
+  mount(el, html, {
+    ...moneyHandler,
+    openSale: (b) => openSaleDrawer(b.dataset.id),
+    companyTarget: () => companyTargetModal(d.company),
+    pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
+    profitSetup: () => openProfitSetup(),
+  }, (root) => { cxLoadIncome(root, d.company); wireMoneyIn(root); wireTrend(root, d, trendSeries); wireCharts(root); });
 }
