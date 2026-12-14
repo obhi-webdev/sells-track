@@ -363,40 +363,6 @@ html[data-ui="classic"] #view:has(.dg-hero, .dg-goals) .period-ct { display: non
 .cx-wait, .cx-wait * { animation-play-state: paused !important; }
 .cx-wait .cx-chart svg path[fill="none"][stroke]:not([stroke-dasharray]) { stroke-dashoffset: 4000; }
 
-/* ================= Classic v55: CEO profit & loss (locked) ================= */
-.cx-pnl .cx-ph h2 { display: inline-flex; align-items: center; gap: 6px; } .cx-pnl .cx-ph h2 .ico { color: var(--accent); }
-.cx-lock { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 16px; border-radius: 14px; background: var(--surface-2); border: 1px dashed var(--border); }
-.cx-lock b { display: block; } .cx-lock small { display: block; color: var(--muted); font-size: .8em; margin-top: 2px; }
-.cx-lock input { width: 210px; max-width: 100%; }
-.cx-lki { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); animation: cxPulseL 2.6s ease-in-out infinite; }
-@keyframes cxPulseL { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 0%, transparent), 0 0 0 0 transparent; transform: scale(1.05); } }
-.cx-pt.net.loss b { color: #FCA5A5; }
-.cx-pnl-open .cx-pt { animation: cxUp .8s cubic-bezier(.2,.8,.2,1) both; }
-.cx-pnl-open .cx-pt:nth-of-type(2) { animation-delay: .12s; } .cx-pnl-open .cx-pt:nth-of-type(3) { animation-delay: .24s; } .cx-pnl-open .cx-pt:nth-of-type(4) { animation-delay: .36s; } .cx-pnl-open .cx-pt:nth-of-type(5) { animation-delay: .5s; }
-.cx-pgrid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; margin-top: 18px; }
-.cx-pl { font-size: .8em; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
-.cx-pbars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; align-items: end; height: 150px; }
-.cx-pb { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; min-width: 0; }
-.cx-pb > b { font-size: .68em; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.cx-pb > span { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.cx-pb > span i { width: 70%; max-width: 34px; border-radius: 8px 8px 3px 3px; background: color-mix(in srgb, var(--accent) 30%, var(--surface-2)); transform-origin: 50% 100%; animation: cxGrowY 1.6s cubic-bezier(.2,.8,.2,1) both; }
-.cx-pb.cur > span i { background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #7A1A00)); }
-.cx-pb.neg > span i { background: #F87171; }
-.cx-pb > small { font-size: .7em; color: var(--faint); }
-.cx-pc { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin-bottom: 10px; font-size: .88em; }
-.cx-pc > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cx-pc > b { font-weight: 600; }
-.cx-pc > i { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
-.cx-pc > i em { display: block; height: 100%; border-radius: 99px; background: var(--accent); transform-origin: 0 50%; animation: cxGrowX 1.4s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes cxGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.cx-plinks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
-.cx-plinks a { display: inline-flex; align-items: center; gap: 6px; font-size: .82em; font-weight: 600; padding: 6px 12px; border-radius: 99px; background: var(--surface-2); color: var(--text); text-decoration: none; }
-.cx-plinks a:hover { color: var(--accent); }
-.cx-plinks .ico { width: 14px; height: 14px; }
-@media screen and (max-width: 860px) {
-  .cx-pgrid { grid-template-columns: 1fr; } .cx-lock { flex-wrap: wrap; } .cx-lock input { flex: 1; width: auto; }
-  .cx-prow > .cx-pt.net { grid-column: 1 / -1; }
-}
-
 /* ================= Classic v55: Team Race (white + orange, animated) ================= */
 html[data-ui="classic"] .modal .lb { background: var(--surface); color: var(--text); border: 0; box-shadow: none; padding: 2px 0 0; font-size: 14px; overflow: visible; }
 html[data-ui="classic"] .modal .lb::before, html[data-ui="classic"] .modal .lb::after { display: none; }
@@ -438,4 +404,5 @@ html[data-ui="classic"] .modal .lb-hist { color: var(--muted); margin-top: 14px;
 html[data-ui="classic"] .modal .lb-hist b { background: var(--surface-2); color: var(--text); border-color: var(--border); }
 html[data-ui="classic"] .modal .lb-hist b.now { background: var(--accent); color: #fff; border-color: var(--accent); }
 html[data-ui="classic"] .modal .lb-empty { color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { html[data-ui="classic"] .modal .lb *, .cx-pnl * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { html[data-ui="classic"] .modal .lb * { animation: none !important; } }
+@keyframes cxGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
