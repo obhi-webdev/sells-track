@@ -260,7 +260,7 @@ async function aiSettings(box) {
   box.innerHTML = `<h2>${icon('spark', 'ico')} AI (Gemini) — CEO AI, স্ক্রিনশট পড়া ও ভয়েস</h2>
     <p class="small muted">${c.set ? `✓ চালু আছে <b>${esc(c.masked)}</b>${c.source === 'env' ? ' (Render থেকে)' : ''}` : 'এখনো দেওয়া হয়নি — মোবাইলে ভয়েস আর স্ক্রিনশট ঠিকমতো পড়তে এটা লাগবে।'}</p>
     <ol class="small muted" style="margin:6px 0 12px 18px;padding:0"><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> খুলুন (Google দিয়ে লগইন)</li><li>key-এর পাশে কপি আইকনে চাপুন (না থাকলে "Create API key")</li><li>নিচে পেস্ট করে সেভ দিন — ঠিক key কিনা নিজে যাচাই করে নেবে</li></ol>
-    ${c.source === 'env' ? '' : `<div class="row"><input id="aiKey" type="password" autocomplete="off" placeholder="AIza…" style="max-width:360px"><button class="btn primary" data-ai="save">সেভ</button>${c.set ? '<button class="btn" data-ai="del">মুছুন</button>' : ''}</div>`}`;
+    ${c.source === 'env' ? '' : `<div class="row"><input id="aiKey" type="password" autocomplete="off" placeholder="Gemini API key পেস্ট করুন" style="max-width:360px"><button class="btn primary" data-ai="save">সেভ</button>${c.set ? '<button class="btn" data-ai="del">মুছুন</button>' : ''}</div>`}`;
   box.onclick = (e) => {
     const b = e.target.closest('[data-ai]'); if (!b) return;
     withBusy(b, async () => {
