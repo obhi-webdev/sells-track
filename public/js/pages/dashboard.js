@@ -481,7 +481,7 @@ async function agencyDashboard(el, d) {
 function countUp(root) {
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   root.querySelectorAll('[data-count],[data-tk]').forEach((el) => {
-    if (el.dataset.counted) return; el.dataset.counted = '1';
+    if (el.dataset.counted || el.closest('.cx-wait')) return; el.dataset.counted = '1';
     const money = el.dataset.tk != null; const end = Number(money ? el.dataset.tk : el.dataset.count) || 0;
     const fmt = (v) => (money ? tk(Math.round(v)) : `${Math.round(v)}${el.dataset.suffix || ''}`);
     if (calm || !end || !S.showMoney && el.querySelector('.masked')) return;
@@ -534,12 +534,58 @@ function cxKpi(i, label, value, foot, raw) {
   return `<a class="cx-kpi ${i === 0 ? 'hot' : ''}" href="${href}">${i === 0 ? `<span class="cx-fill" aria-hidden="true">${WAVE}</span>` : ''}<div class="cx-kb"><div class="cx-kh"><span class="cx-ki">${icon(ic)}</span><span>${label}</span></div><div class="cx-kv num"${raw != null ? ` data-tk="${raw}"` : ''}>${value}</div><div class="cx-kf">${foot}</div></div><div class="cx-kl"><span>${link}</span>${icon('arrowRight')}</div></a>`;
 }
 function cxProfit(s) {
-  if (!isCeo() || !('grossProfit' in s)) return '';
-  const cost = S.showMoney ? tk(s.net - s.grossProfit) : null; const opex = S.showMoney ? tk(s.grossProfit - s.finalProfit) : null;
-  const val = (v) => v != null ? `<b class="num">${v}</b>` : '<b class="cx-mask">••••••</b>';
-  const tile = (label, v, sub, cls = '') => `<div class="cx-pt ${cls}"><span>${label}</span>${val(v)}<small>${sub}</small></div>`;
-  return `<section class="card cx-profit"><div class="cx-ph"><div class="grow"><h2>প্রফিট হিসাব — শুধু CEO</h2><div class="sub">সেলস থেকে ধাপে ধাপে আপনার হাতে কত থাকে</div></div>${eyeBtn()}<button class="btn sm" data-act="profitSetup">${icon('gear')} সেটআপ</button></div>
-    <div class="cx-prow">${tile('মোট সেলস', tk(s.net), `${s.salesCount}টা সেল`)}<i>−</i>${tile('সরাসরি খরচ', cost, 'মালামাল, ডলার, প্যানেল')}<i>−</i>${tile('অপারেটিং খরচ', opex, 'বেতন, অফিস, বিল')}<i>=</i>${tile('নেট প্রফিট', S.showMoney ? tk(s.finalProfit) : null, S.showMoney && s.net > 0 ? `নেট মার্জিন ${pct((s.finalProfit / s.net) * 100, 1)}` : 'সব বাদে যা থাকে', 'net')}</div></section>`;
+  if (!isCeo()) return '';
+  return `<section class="card cx-profit cx-pnl" id="cxPnl"><div class="period-skel"></div></section>`;
+}
+// Real profit & loss for the CEO: sales, service cost, salary and office expenses (from the expense section).
+// Locked behind the CEO's password (same 30-minute profit key as the eye button); nothing here changes data.
+async function cxLoadPnl(root) {
+  const box = root.querySelector('#cxPnl'); if (!box) return;
+  const head = (right) => `<div class="cx-ph"><div class="grow"><h2>${icon('lock', 'ico xs')} লাভ-ক্ষতি — শুধু CEO</h2><div class="sub">${monthName(S.month)} · সেলস থেকে সব খরচ বাদে আসল লাভ</div></div>${right}</div>`;
+  const locked = () => {
+    box.innerHTML = `${head('')}<form class="cx-lock" autocomplete="off"><span class="cx-lki">${icon('lock')}</span><div class="grow"><b>পাসওয়ার্ড দিয়ে খুলুন</b><small>লাভ, খরচ আর স্যালারির হিসাব — অন্য কেউ দেখতে পারে না। খুললে ৩০ মিনিট খোলা থাকবে।</small></div>
+      <input type="password" name="password" placeholder="আপনার লগইন পাসওয়ার্ড" required><button class="btn primary">${icon('unlock')} খুলুন</button></form>`;
+    box.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target; f.querySelector('button').disabled = true;
+      try { const r = await post('/api/profit/unlock', { password: f.password.value }); sessionStorage.setItem('mst.profitKey', r.key); sessionStorage.setItem('mst.profitUntil', String(r.until)); S.showMoney = true; window.dispatchEvent(new Event('mst:refresh')); }
+      catch (err) { errToast(err); f.password.value = ''; f.querySelector('button').disabled = false; }
+    };
+  };
+  const load = async () => {
+    if (!moneyOpen()) return locked();
+    let d;
+    try { d = await get('/api/ceo/pnl' + qs({ month: S.month })); }
+    catch (err) { if (err.status === 423) { lockMoney(); return locked(); } box.innerHTML = head('') + `<p class="muted">${esc(err.message || 'লোড হয়নি')}</p>`; return; }
+    const cost = Math.max(0, d.sales - d.gross);
+    const tile = (label, v, sub, cls = '') => `<div class="cx-pt ${cls}"><span>${label}</span><b class="num" data-tk="${Math.round(v)}">${tk(v)}</b><small>${sub}</small></div>`;
+    const max = Math.max(1, ...d.series.map((x) => Math.abs(x.net)));
+    const bars = d.series.map((x, i) => `<div class="cx-pb ${x.net < 0 ? 'neg' : ''} ${x.month === d.month ? 'cur' : ''}"><b class="num">${x.net ? tk(x.net) : '—'}</b><span><i style="height:${Math.max(3, Math.round(Math.abs(x.net) / max * 100))}%;animation-delay:${0.2 + i * 0.12}s"></i></span><small>${monthName(x.month).split(' ')[0]}</small></div>`).join('');
+    const cmax = Math.max(1, ...d.byCat.map((c) => c.amount));
+    const cats = d.byCat.slice(0, 6).map((c, i) => `<div class="cx-pc"><span>${esc(c.name)}</span><b class="num">${tk(c.amount)}</b><i><em style="width:${Math.round(c.amount / cmax * 100)}%;animation-delay:${0.3 + i * 0.1}s"></em></i></div>`).join('');
+    const diff = d.prev && d.prev.net ? ((d.net - d.prev.net) / Math.abs(d.prev.net)) * 100 : null;
+    box.innerHTML = `${head(`<button type="button" class="btn sm" data-lock>${icon('lock')} লক করুন</button>`)}
+      <div class="cx-prow">${tile('মোট সেলস', d.sales, 'হাতে আসা টাকা (রিফান্ড বাদে)')}<i>−</i>${tile('সার্ভিসের খরচ', cost, 'ডলার, প্যানেল, মালামাল')}<i>−</i>${tile('স্যালারি', d.salary, d.salary ? 'এই মাসের বেতন' : 'স্যালারি এখনো দেওয়া হয়নি')}<i>−</i>${tile('অফিস খরচ', d.office, d.office ? `${d.byCat.length}টা খাতে` : 'খরচ এখনো যোগ হয়নি')}<i>=</i>${tile('নিট লাভ', d.net, d.sales > 0 ? `মার্জিন ${pct((d.net / d.sales) * 100, 1)}${diff != null ? ` · আগের মাস থেকে ${diff >= 0 ? '▲' : '▼'}${pct(Math.abs(diff))}` : ''}` : 'সব বাদে যা থাকে', `net ${d.net < 0 ? 'loss' : ''}`)}</div>
+      <div class="cx-pgrid"><div><div class="cx-pl">শেষ ৬ মাসের নিট লাভ</div><div class="cx-pbars">${bars}</div></div>
+        <div><div class="cx-pl">কোন খাতে কত খরচ</div>${cats || `<p class="small muted">এই মাসে অফিস খরচ নেই। খরচ → এক্সেল ইমপোর্ট দিয়ে পুরনো খরচ তুলে দিন।</p>`}</div></div>
+      <div class="cx-plinks"><a href="#/expense?tab=all">${icon('download')} খরচ / এক্সেল ইমপোর্ট</a><a href="#/expense?tab=salary">${icon('wallet')} স্যালারি</a></div>`;
+    box.querySelector('[data-lock]').onclick = () => { lockMoney(); S.showMoney = false; window.dispatchEvent(new Event('mst:refresh')); };
+    box.classList.add('cx-pnl-open'); countUp(box);
+  };
+  load();
+}
+// Below-the-fold cards wait (animations paused) until they scroll into view, then play.
+function cxReveal(root) {
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const els = [...root.querySelectorAll('.cx-top > *, .cx-kpis, .cx-best, .cx-profit, .cx-board, .cx-two > *, .cx-vendor')];
+  if (calm || !('IntersectionObserver' in window)) { countUp(root); return; }
+  const vh = window.innerHeight || 800;
+  els.forEach((e) => { if (e.getBoundingClientRect().top > vh * 0.92) e.classList.add('cx-wait'); });
+  const io = new IntersectionObserver((list) => list.forEach((en) => {
+    if (!en.isIntersecting) return; io.unobserve(en.target);
+    en.target.classList.remove('cx-wait'); countUp(en.target);
+  }), { threshold: 0.18, rootMargin: '0px 0px -6% 0px' });
+  els.filter((e) => e.classList.contains('cx-wait')).forEach((e) => io.observe(e));
+  countUp(root);
 }
 function cxBoard(teams, ceo) {
   const list = teams.slice().sort((a, b) => b.net - a.net);
@@ -623,5 +669,5 @@ function classicAgency(el, d, { teams, svc, trendSeries, checklist, ceo }) {
     companyTarget: () => companyTargetModal(d.company),
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
     profitSetup: () => openProfitSetup(),
-  }, (root) => { cxLoadIncome(root, d.company); wireMoneyIn(root); wireTrend(root, d, trendSeries); wireCharts(root); countUp(root); });
+  }, (root) => { cxLoadIncome(root, d.company); wireMoneyIn(root); wireTrend(root, d, trendSeries); wireCharts(root); cxLoadPnl(root); cxReveal(root); });
 }

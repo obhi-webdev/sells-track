@@ -49,7 +49,7 @@ function html(d, compact) {
     <div class="lb-row ${r.rank === 1 && lead ? 'first' : ''} ${d.mine && r.teamId === d.mine ? 'mine' : ''}" style="--tc:${esc(r.color)}">
       <span class="lb-rank r${r.rank <= 3 && r.pct > 0 ? r.rank : 0}">${n(r.rank)}</span>
       <span class="lb-name">${esc(r.name.replace(/^Team\s+/i, ''))}${d.mine && r.teamId === d.mine ? `<em>${t.you}</em>` : ''}</span>
-      <span class="lb-pct">${n(Math.round(r.pct))}%</span>
+      <span class="lb-pct" data-v="${Math.round(r.pct)}">${n(Math.round(r.pct))}%</span>
       ${r.move > 0 ? `<span class="lb-mv up">▲${n(r.move)}</span>` : r.move < 0 ? `<span class="lb-mv down">▼${n(-r.move)}</span>` : '<span class="lb-mv"></span>'}
       <span class="lb-bar"><i style="width:${Math.max(r.pct > 0 ? 4 : 0, Math.min(100, r.pct))}%"></i></span>
       ${r.sales != null && !compact ? `<span class="lb-amt num">${tk(r.sales)}</span>` : ''}
@@ -76,7 +76,20 @@ function pill(d) {
   </button>`;
 }
 function openFull() {
-  load().then((d) => modal({ title: T[getLang() === 'en' ? 'en' : 'bn'].title, body: html(d, false) })).catch(() => {});
+  const L = getLang() === 'en' ? 'en' : 'bn';
+  load().then((d) => modal({
+    title: T[L].title, body: html(d, false),
+    // Classic look: percentages count up as the bars fill.
+    onMount: (root) => {
+      if (document.documentElement.dataset.ui !== 'classic' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+      root.querySelectorAll('.lb-pct[data-v]').forEach((el, i) => {
+        const end = Number(el.dataset.v) || 0; const t0 = performance.now() + 650 + i * 120; const dur = 1600;
+        const f = (v) => (L === 'bn' ? bnNum(v) : String(v)) + '%';
+        const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); el.textContent = f(Math.round(end * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+        el.textContent = f(0); requestAnimationFrame(step);
+      });
+    },
+  })).catch(() => {});
 }
 
 export async function mountLeaderboard(el) {
