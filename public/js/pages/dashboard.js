@@ -612,9 +612,9 @@ function cxVendors(d, s, ceo) {
 function classicAgency(el, d, { teams, svc, trendSeries, checklist, ceo }) {
   const s = d.stats;
   const html = `
-    <div class="cx-tabs cx-bar" id="cxTabs"><div class="cx-bt"><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><span>${monthName(S.month)} · সব টিম</span></div>
-      <div class="cx-seg">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
-      ${ceo ? `<a class="btn sm cx-dark" href="#/print" title="মাসিক PDF">${icon('print')} PDF</a>` : ''}
+    <div class="page-head"><div><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><p>${monthName(S.month)} — সব টিম মিলিয়ে</p></div>
+      <div class="row">${ceo ? `<a class="btn sm cx-dark" href="#/print">${icon('print')} মাসিক PDF</a>` : ''}</div></div>
+    <div class="cx-tabs" id="cxTabs"><div class="cx-seg">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
       <div class="cx-custom hide"><input type="date" id="cxFrom"><span>→</span><input type="date" id="cxTo"><button type="button" class="btn sm" id="cxGo">দেখুন</button></div></div>
     <section class="cx-top"><div class="card cx-income ${cardClass()}" id="cxIncome" style="${cardStyle()}"><div class="period-skel"></div></div>${cxTarget(d.company)}</section>
     ${checklist.length ? `<div class="card cx-check"><b>শুরু করার আগে ${checklist.length}টা কাজ বাকি</b>${checklist.map(([t, l]) => `<a href="${l}">${icon('checkCircle')} ${esc(t)}</a>`).join('')}</div>` : ''}
