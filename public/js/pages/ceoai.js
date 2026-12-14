@@ -23,9 +23,9 @@ function answerHtml(a) {
         ${b.list && b.list.length ? `<div class="ca-bt" style="margin-top:10px">${esc(b.listTitle)}</div><ol class="ca-list">${b.list.map(([n, v]) => `<li><span>${esc(n)}</span><b>${esc(v)}</b></li>`).join('')}</ol>` : ''}
       </div>`).join('') : (a.blocks || []).map((b) => (b.list && b.list.length ? `<div class="ca-bt" style="margin-top:10px">${esc(b.listTitle)}</div><ol class="ca-list">${b.list.map(([n, v]) => `<li><span>${esc(n)}</span><b>${esc(v)}</b></li>`).join('')}</ol>` : '')).join('')}
     ${a.table && a.table.rows.length ? `<div class="table-wrap"><table class="t ca-t"><thead><tr>${a.table.head.map((h, i) => `<th class="${i ? 'num' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${a.table.rows.map((r, ri) => `<tr>${r.map((c, i) => `<td class="${i ? 'num' : ''}">${i === 0 && ri < 3 ? ['🥇', '🥈', '🥉'][ri] + ' ' : ''}${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+      <tbody>${a.table.rows.map((r, ri) => `<tr>${r.map((c, i) => `<td class="${i ? 'num' : ''}">${i === 0 && ri < 3 ? `${ri + 1}. ` : ''}${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
     ${(a.notes || []).map((n) => `<div class="ca-note">ℹ️ ${esc(n)}</div>`).join('')}
-    <div class="ca-foot">📅 ${esc(a.period.label)}${a.period.from !== a.period.to ? ` (${esc(a.period.from)} → ${esc(a.period.to)})` : ` (${esc(a.period.from)})`}</div>
+    <div class="ca-foot">${icon('calendar')} ${esc(a.period.label)}${a.period.from !== a.period.to ? ` (${esc(a.period.from)} → ${esc(a.period.to)})` : ` (${esc(a.period.from)})`}</div>
   </div>`;
 }
 
@@ -33,7 +33,7 @@ export async function ceoAiPage(el) {
   const html = `
   <div class="ca">
     <div class="ca-hero">
-      <span class="ai-spark">✨</span>
+      <span class="ai-spark">${icon('spark')}</span>
       <div><h1>CEO AI</h1><p>যেকোনো প্রশ্ন বাংলা বা Banglish-এ লিখুন — উত্তর আসবে সরাসরি আপনার সার্ভারের ডেটা থেকে</p></div>
     </div>
     <div class="ca-chat" id="caChat">

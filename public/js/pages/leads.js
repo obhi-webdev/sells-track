@@ -6,11 +6,11 @@ import { followupsPage, memberSelect, rememberMember } from './followups.js';
 
 const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
 export const STAGES = [
-  ['new', 'নতুন', '#64748B', '🆕'],
-  ['talking', 'ওয়ার্ম', '#F59E0B', '🔥'],
-  ['proposal', 'হট', '#EF4444', '🚀'],
-  ['won', 'ক্লায়েন্ট হয়েছে', '#16A34A', '✅'],
-  ['lost', 'হারিয়েছে', '#94A3B8', '✖'],
+  ['new', 'নতুন', '#64748B', 'circleDot'],
+  ['talking', 'ওয়ার্ম', '#F59E0B', 'flame'],
+  ['proposal', 'হট', '#EF4444', 'zap'],
+  ['won', 'ক্লায়েন্ট হয়েছে', '#16A34A', 'checkCircle'],
+  ['lost', 'হারিয়েছে', '#94A3B8', 'xCircle'],
 ];
 const stageOf = (k) => STAGES.find((s) => s[0] === k) || STAGES[0];
 const toAscii = (s) => String(s || '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
@@ -82,7 +82,7 @@ export async function leadsPage(el, { query = {} } = {}) {
   };
   const html = `${roomTabs('leads')}
   <div class="page-head"><div><h1>লিড রুম</h1><p>হোয়াটসঅ্যাপের নাম্বার এখানে তুলুন — কার সাথে কী কথা হলো, কে ওয়ার্ম, কে ক্লায়েন্ট হলো সব এক জায়গায়</p></div>
-    ${canEdit ? `<div class="row"><button class="btn" data-act="one">${icon('plus')} একটা লিড</button><button class="btn primary" data-act="capture">📥 নাম্বার যোগ করুন</button></div>` : ''}</div>
+    ${canEdit ? `<div class="row"><button class="btn" data-act="one">${icon('plus')} একটা লিড</button><button class="btn primary" data-act="capture">${icon('download')} নাম্বার যোগ করুন</button></div>` : ''}</div>
   <div class="lr-kpis">
     <div class="lr-kpi"><small>আজ নতুন</small><b>${kpi.today}</b></div>
     <div class="lr-kpi"><small>এই মাসে লিড</small><b>${kpi.month}</b></div>
@@ -95,8 +95,8 @@ export async function leadsPage(el, { query = {} } = {}) {
       <div class="search grow">${icon('search')}<input id="lq" placeholder="নাম্বার, নাম বা সার্ভিস দিয়ে খুঁজুন"></div>
       <div class="lr-tabs" id="ltabs">
         <button data-f="" class="on">সব <i>${leads.length}</i></button>
-        ${STAGES.map(([k, l, c, e]) => `<button data-f="${k}" style="--c:${c}">${e} ${l} <i>${leads.filter((x) => x.stage === k).length}</i></button>`).join('')}
-        <button data-f="follow" style="--c:#DC2626">⏰ ফলোআপ <i>${kpi.follow}</i></button>
+        ${STAGES.map(([k, l, c, e]) => `<button data-f="${k}" style="--c:${c}">${icon(e)} ${l} <i>${leads.filter((x) => x.stage === k).length}</i></button>`).join('')}
+        <button data-f="follow" style="--c:#DC2626">${icon('clock')} ফলোআপ <i>${kpi.follow}</i></button>
       </div>
     </div>
     <div id="lrows" class="lr-list"></div>
@@ -117,21 +117,21 @@ export async function leadsPage(el, { query = {} } = {}) {
         const due = l.nextFollowUp && l.nextFollowUp <= today && k !== 'won' && k !== 'lost';
         return `<div class="lr-row" data-open="${l._id}">
           <div class="lr-who">
-            <span class="lr-av" style="--c:${c}">${l.name ? esc(l.name.trim()[0].toUpperCase()) : '📞'}</span>
+            <span class="lr-av" style="--c:${c}">${l.name ? esc(l.name.trim()[0].toUpperCase()) : icon('phone')}</span>
             <div class="grow"><b>${esc(l.phone || l.name || l.pageName)}</b><small>${esc([l.phone ? l.name : '', l.pageName, l.service].filter(Boolean).join(' · ') || 'নাম/সার্ভিস যোগ করা হয়নি')}</small></div>
           </div>
-          <div class="lr-talk">${last ? `<small>💬 ${ago(last.date || last.at)}</small><span>${esc(last.text)}</span>` : `<small class="faint">এখনো কথা লেখা হয়নি</small>`}</div>
+          <div class="lr-talk">${last ? `<small>${icon('message')} ${ago(last.date || last.at)}</small><span>${esc(last.text)}</span>` : `<small class="faint">এখনো কথা লেখা হয়নি</small>`}</div>
           <div class="lr-meta">
             ${canEdit ? `<select class="lr-stage" data-stage="${l._id}" style="--c:${c}">${STAGES.map(([sk, sl]) => `<option value="${sk}" ${sk === k ? 'selected' : ''}>${sl}</option>`).join('')}</select>` : `<span class="lr-stage" style="--c:${c}">${label}</span>`}
-            ${l.nextFollowUp && k !== 'won' && k !== 'lost' ? `<small class="${due ? 'due' : ''}">⏰ ${due ? 'ফলোআপ ' : ''}${dateFmt(l.nextFollowUp)}</small>` : ''}
+            ${l.nextFollowUp && k !== 'won' && k !== 'lost' ? `<small class="${due ? 'due' : ''}">${icon('clock')} ${due ? 'ফলোআপ ' : ''}${dateFmt(l.nextFollowUp)}</small>` : ''}
             ${showTeam ? `<small class="faint">${esc(teamById(l.teamId).name || '')}</small>` : ''}
           </div>
           <div class="lr-acts">
-            ${l.phone ? `<a class="btn sm icon lr-wa" href="${waLink(l.phone)}" target="_blank" rel="noopener" title="WhatsApp" data-stop>💬</a><a class="btn sm icon" href="tel:${esc(l.phone)}" title="কল" data-stop>📞</a>` : ''}
+            ${l.phone ? `<a class="btn sm icon lr-wa" href="${waLink(l.phone)}" target="_blank" rel="noopener" title="WhatsApp" data-stop>${icon('whatsapp')}</a><a class="btn sm icon" href="tel:${esc(l.phone)}" title="কল" data-stop>${icon('phone')}</a>` : ''}
             ${canEdit && k !== 'won' ? `<button class="btn sm primary" data-act="convert" data-id="${l._id}" data-stop>সেল করুন</button>` : ''}
           </div>
         </div>`;
-      }).join('') : `<div class="empty">${leads.length ? 'এই ফিল্টারে কোনো লিড নেই' : '📥 এখনো কোনো লিড নেই — "নাম্বার যোগ করুন" চেপে হোয়াটসঅ্যাপের নাম্বারগুলো তুলে ফেলুন'}</div>`;
+      }).join('') : `<div class="empty">${leads.length ? 'এই ফিল্টারে কোনো লিড নেই' : 'এখনো কোনো লিড নেই — "নাম্বার যোগ করুন" চেপে হোয়াটসঅ্যাপের নাম্বারগুলো তুলে ফেলুন'}</div>`;
     };
     root.querySelector('#ltabs').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; root.querySelectorAll('#ltabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); });
     q.addEventListener('input', draw);
@@ -169,17 +169,17 @@ async function openCapture(leads) {
   const svcNames = [...new Set(S.services.filter((s) => s.active !== false).map((s) => s.name))];
   let phones = []; // [{phone, on}]
   modal({
-    title: '📥 নাম্বার যোগ করুন', wide: true,
+    title: 'নাম্বার যোগ করুন', wide: true,
     body: `<div class="cap">
       ${isCeo() ? `<label class="field">কোন টিমের লিড<select id="capTeam">${S.teams.filter((t) => t.active !== false).map((t) => `<option value="${t._id}" ${t._id === teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
-      <div class="seg cap-tabs"><button type="button" data-tab="text" class="on">📋 টেক্সট পেস্ট</button><button type="button" data-tab="img">📷 স্ক্রিনশট</button></div>
+      <div class="seg cap-tabs"><button type="button" data-tab="text" class="on">${icon('clipboard')} টেক্সট পেস্ট</button><button type="button" data-tab="img">${icon('camera')} স্ক্রিনশট</button></div>
       <div data-pane="text">
         <textarea id="capText" rows="5" placeholder="হোয়াটসঅ্যাপ থেকে কপি করা মেসেজ, নাম্বারের লিস্ট — যা আছে সব এখানে পেস্ট করুন। নাম্বারগুলো নিজে থেকে আলাদা হয়ে যাবে।"></textarea>
       </div>
       <div data-pane="img" class="hide">
         <label class="cap-drop" id="capDrop">
           <input type="file" accept="image/*" multiple id="capFiles" hidden>
-          <span class="cap-ic">🖼️</span><b>স্ক্রিনশট এখানে ছাড়ুন, বেছে নিন বা Ctrl+V দিয়ে পেস্ট করুন</b>
+          <span class="cap-ic">${icon('image')}</span><b>স্ক্রিনশট এখানে ছাড়ুন, বেছে নিন বা Ctrl+V দিয়ে পেস্ট করুন</b>
           <small>হোয়াটসঅ্যাপের চ্যাট লিস্ট বা মেসেজের স্ক্রিনশট — একসাথে অনেকগুলো দেওয়া যাবে</small>
         </label>
         <div id="capProg" class="cap-prog"></div>
@@ -230,7 +230,7 @@ async function openCapture(leads) {
         m.querySelector('[data-tab=img]').click();
         for (const [i, file] of imgs.entries()) {
           const row = document.createElement('div'); row.className = 'cap-pr';
-          row.innerHTML = `<span>🖼️ ছবি ${i + 1}</span><i><b style="width:0%"></b></i><em>পড়ছি…</em>`; prog.appendChild(row);
+          row.innerHTML = `<span>${icon('image')} ছবি ${i + 1}</span><i><b style="width:0%"></b></i><em>পড়ছি…</em>`; prog.appendChild(row);
           try {
             const text = await readImage(file, (p) => { row.querySelector('b').style.width = p + '%'; });
             const found = extractPhones(text);
@@ -258,7 +258,7 @@ async function openCapture(leads) {
               const items = phones.filter((p) => p.on && !known.has(key(p.phone))).map((p) => ({ phone: p.phone }));
               const memberId = m.querySelector('#capMem').value; rememberMember(memberId);
               const r = await post('/api/leads/bulk', { teamId, items, memberId, service: m.querySelector('#capSvc').value, note: m.querySelector('#capNote').value });
-              toast(`🎉 ${r.added}টা নতুন লিড যোগ হয়েছে${r.skipped.length ? ` · ${r.skipped.length}টা আগেই ছিল` : ''}`, 'ok');
+              toast(`${r.added}টা নতুন লিড যোগ হয়েছে${r.skipped.length ? ` · ${r.skipped.length}টা আগেই ছিল` : ''}`, 'ok');
               close(); refresh();
             } catch (err) { errToast(err); }
           });
@@ -279,7 +279,7 @@ function openLead(l) {
     body: `<div class="ld">
       <div class="ld-top">
         <span class="lr-stage big" style="--c:${c}">${label}</span>
-        ${l.phone ? `<a class="btn sm lr-wa" href="${waLink(l.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a><a class="btn sm" href="tel:${esc(l.phone)}">📞 কল</a>` : ''}
+        ${l.phone ? `<a class="btn sm lr-wa" href="${waLink(l.phone)}" target="_blank" rel="noopener">${icon('whatsapp')} WhatsApp</a><a class="btn sm" href="tel:${esc(l.phone)}">${icon('phone')} কল</a>` : ''}
       </div>
       <div class="ld-info">
         <div><small>নাম</small><b>${esc(l.name || '—')}</b></div>
@@ -293,7 +293,7 @@ function openLead(l) {
         ${isStaff() ? `<div><small>টিম</small><b>${esc(teamById(l.teamId).name || '')}</b></div>` : ''}
       </div>
       ${canEdit && k !== 'won' ? `<form id="talk" class="ld-talk">
-        <h3>💬 কী কথা হলো?</h3>
+        <h3>${icon('message')} কী কথা হলো?</h3>
         <textarea name="text" rows="3" placeholder="যেমন: ১০ হাজার টাকার প্যাকেজ নিতে চায়, কাল ফাইনাল জানাবে"></textarea>
         <div class="form-grid">
           <label class="field">স্ট্যাটাস<select name="stage">${STAGES.filter(([sk]) => sk !== 'won').map(([sk, sl]) => `<option value="${sk}" ${sk === k ? 'selected' : ''}>${sl}</option>`).join('')}</select></label>

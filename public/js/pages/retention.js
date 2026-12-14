@@ -74,7 +74,7 @@ export async function retentionPage(el) {
             <a class="rt-btn" ${r.phone ? `href="tel:${esc(r.phone)}"` : ''} data-call title="কল">${icon('call')}<span>কল</span></a>
             <button class="rt-btn" data-open title="হিস্ট্রি">${icon('list')}<span>হিস্ট্রি</span></button>
           </div>
-        </div>`).join('') : `<div class="empty">${min ? `${min}+ দিন চুপ এমন কোনো ক্লায়েন্ট নেই 🎉` : 'কোনো ক্লায়েন্ট নেই'}</div>`;
+        </div>`).join('') : `<div class="empty">${min ? `${min}+ দিন চুপ এমন কোনো ক্লায়েন্ট নেই` : 'কোনো ক্লায়েন্ট নেই'}</div>`;
     };
     list.addEventListener('click', (e) => {
       const row = e.target.closest('[data-id]'); if (!row) return;

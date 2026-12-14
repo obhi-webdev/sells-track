@@ -70,7 +70,7 @@ const moneyHandler = {
   money: () => {
     if (moneyOpen()) { lockMoney(); S.showMoney = false; return window.dispatchEvent(new Event('mst:refresh')); }
     modal({
-      title: '🔒 প্রফিট দেখতে পাসওয়ার্ড দিন',
+      title: 'প্রফিট দেখতে পাসওয়ার্ড দিন',
       body: '<form id="pfk" class="stack"><p class="small muted">আপনার সফটওয়্যার লগইনের পাসওয়ার্ড। ৩০ মিনিট পর বা চোখে আবার চাপলে লুকিয়ে যাবে।</p><input type="password" name="password" autocomplete="current-password" required></form>',
       foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>দেখুন</button>',
       onMount: (root, close) => {
@@ -292,8 +292,14 @@ export async function dashboardPage(el) {
   return agencyDashboard(el, d);
 }
 
+const wantBars = () => document.documentElement.dataset.chart === 'bars'; // Settings → Appearance → chart style
 function trendBlock(d, days) {
   const s = d.stats;
+  if (wantBars()) { // day-by-day sales as bars (the line shows the running total)
+    const today = Number(S.today.slice(8, 10)); const live = S.today.slice(0, 7) === S.month;
+    const items = s.daily.map((v, i) => ({ label: String(i + 1), value: (live && i >= today) ? 0 : Math.max(0, v - (i ? s.daily[i - 1] : 0)), color: 'var(--accent)' }));
+    return barChart({ items, every: days > 20 ? 5 : 2 }) + legend([{ name: `${monthName(S.month)} — প্রতিদিনের সেল`, color: 'var(--accent)' }]);
+  }
   const labels = Array.from({ length: Math.max(s.daily.length, s.prevDaily.length) }, (_, i) => String(i + 1));
   const today = Number(S.today.slice(8, 10));
   const cur = S.today.slice(0, 7) === S.month ? s.daily.map((v, i) => (i < today ? v : null)) : s.daily;
@@ -386,7 +392,7 @@ async function agencyDashboard(el, d) {
         <td class="num" data-l="বাজেট বার্ন">${t.budget.usd ? `${usd(t.budget.burned)} / ${usd(t.budget.usd)}` : '—'}</td><td class="num" data-l="খরচ/ক্লায়েন্ট">${t.costPerClient != null ? usd(t.costPerClient) : '—'}</td>
         ${ceo ? `<td class="num" data-l="প্রফিট"><b style="color:var(--good)">${secret(t.profit)}</b></td><td class="num" data-l="মার্জিন">${S.showMoney ? pct(t.margin, 1) : '••'}</td>` : `<td data-l="ব্যান্ড">${bandChip(t.band)}</td>`}</tr>`).join('')}
       </tbody></table></div><div class="small muted" style="margin-top:8px">কোনো টিমে ক্লিক করলে সেই টিমের ড্যাশবোর্ড খুলবে।</div>`, '', 'span2'),
-    trend: widgetShell('trend', '১২ মাসের ট্রেন্ড', lineChart({ labels: d.trend.map((t) => monthShort(t.month)), series: trendSeries }) + legend(trendSeries.map((x) => ({ name: x.name, color: x.color }))), '', 'span2'),
+    trend: widgetShell('trend', '১২ মাসের ট্রেন্ড', (wantBars() ? barChart({ items: d.trend.map((t) => ({ label: monthShort(t.month), value: t.net, color: 'var(--accent)' })) }) : lineChart({ labels: d.trend.map((t) => monthShort(t.month)), series: trendSeries })) + legend(trendSeries.map((x) => ({ name: x.name, color: x.color }))), '', 'span2'),
     month: widgetShell('month', 'এই মাসের গতি', trendBlock(d, s.daily.length)),
     nvr: widgetShell('nvr', 'নতুন বনাম পুরাতন ক্লায়েন্ট', nvr + legend([{ name: 'নতুন', color: 'var(--accent)' }, { name: 'পুরাতন', color: 'var(--c2)' }])),
     share: widgetShell('share', 'টিম অনুযায়ী সেলস', hbars(teams.filter((t) => t.net > 0).map((t) => ({ label: t.name, value: t.net, color: t.color })))),

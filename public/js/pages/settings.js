@@ -1,16 +1,35 @@
-import { S, get, post, put, esc, icon, mount, toast, errToast, withBusy, formData, isCeo, monthName, confirmBox } from '../ui.js';
+import { S, get, post, put, esc, icon, mount, toast, errToast, withBusy, formData, isCeo, monthName, confirmBox, uploadImage } from '../ui.js';
 import { setLang, getLang } from '../i18n.js';
 
+// Ready-made themes (Settings → Appearance). `mode` is the light/dark mode the theme switches to.
 export const PRESETS = [
-  { id: 'moas', name: 'MOAS Sunset', a: '#FF5C00', b: '#EF4444' },
-  { id: 'ocean', name: 'Ocean', a: '#0EA5E9', b: '#2563EB' },
-  { id: 'royal', name: 'Royal', a: '#7C3AED', b: '#DB2777' },
-  { id: 'emerald', name: 'Emerald', a: '#10B981', b: '#0D9488' },
-  { id: 'gold', name: 'Golden Hour', a: '#F59E0B', b: '#EA580C' },
-  { id: 'berry', name: 'Berry', a: '#E11D48', b: '#9333EA' },
-  { id: 'aurora', name: 'Aurora', a: '#06B6D4', b: '#8B5CF6' },
-  { id: 'midnight', name: 'Midnight', a: '#475569', b: '#0F172A' },
+  { id: 'moas', name: 'MOAS কমলা', a: '#FF5C00', b: '#EF4444', mode: 'light', bg: '#F6F6F5', card: '#FFFFFF' },
+  { id: 'graphite', name: 'গ্রাফাইট', a: '#FF6A1A', b: '#F59E0B', mode: 'dark', bg: '#121315', card: '#1F2024' },
+  { id: 'ocean', name: 'ওশান', a: '#2F6BFF', b: '#0EA5E9', mode: 'light', bg: '#F2F5F9', card: '#FFFFFF' },
+  { id: 'forest', name: 'ফরেস্ট', a: '#0F8A5F', b: '#10B981', mode: 'light', bg: '#F2F5F2', card: '#FFFFFF' },
+  { id: 'rose', name: 'রোজ', a: '#E11D48', b: '#DB2777', mode: 'light', bg: '#FBF3F4', card: '#FFFFFF' },
 ];
+const SWATCHES = ['#FF5C00', '#F59E0B', '#E11D48', '#0F8A5F', '#0891B2', '#2F6BFF', '#7C3AED', '#18191B'];
+// Bangla + English fonts are chosen separately; English (and digits) are drawn first, Bangla falls back to the Bangla font.
+export const BN_FONTS = [['noto', 'Noto Sans Bengali', 'পরিষ্কার, যুক্তাক্ষর ভাঙে না — সুপারিশ', "'Noto Sans Bengali'"], ['anek', 'Anek Bangla', 'আধুনিক, একটু চাপা — বেশি লেখা ধরে', "'Anek Bangla'"], ['baloo', 'Baloo Da 2', 'গোলগাল, নরম', "'Baloo Da 2'"], ['hind', 'Hind Siliguri', 'আগের ফন্ট — কিছু যুক্তাক্ষর ভেঙে দেখায়', "'Hind Siliguri'"]];
+export const EN_FONTS = [['inter', 'Inter', 'Clean and clear — recommended', "'Inter'"], ['poppins', 'Poppins', 'Round and friendly', "'Poppins'"], ['manrope', 'Manrope', 'Modern and compact', "'Manrope'"], ['dmsans', 'DM Sans', 'Soft and simple', "'DM Sans'"]];
+const GF = { noto: 'Noto+Sans+Bengali', anek: 'Anek+Bangla', baloo: 'Baloo+Da+2', hind: 'Hind+Siliguri', inter: 'Inter', poppins: 'Poppins', manrope: 'Manrope', dmsans: 'DM+Sans' };
+function loadFont(id) {
+  if (!GF[id] || document.getElementById('gf-' + id)) return;
+  const l = document.createElement('link'); l.id = 'gf-' + id; l.rel = 'stylesheet';
+  l.href = `https://fonts.googleapis.com/css2?family=${GF[id]}:wght@400;500;600;700&display=swap`;
+  document.head.appendChild(l);
+}
+// What the CEO allows: one locked look for everyone, and whether employees may change colours / set a picture.
+export function effectivePrefs(p = {}) {
+  const look = (S.settings && S.settings.look) || {};
+  if (!S.user || S.user.role === 'ceo') return p;
+  let q = { ...p };
+  if (look.lock && look.prefs) q = { ...q, ...look.prefs };
+  else if (look.allowColor === false) { delete q.accent; delete q.accent2; delete q.preset; }
+  if (look.allowBg === false) q.bgImage = '';
+  return q;
+}
 
 function lum(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -25,7 +44,13 @@ function shade(hex, f) {
 
 let mq;
 export function applyPrefs(p = {}) {
+  p = effectivePrefs(p);
   const de = document.documentElement;
+  const bf = BN_FONTS.find((f) => f[0] === p.bnFont) || BN_FONTS[0]; const ef = EN_FONTS.find((f) => f[0] === p.enFont) || EN_FONTS[0];
+  loadFont(bf[0]); loadFont(ef[0]);
+  de.style.setProperty('--font', `${ef[3]}, ${bf[3]}, system-ui, -apple-system, 'Segoe UI', sans-serif`);
+  de.dataset.chart = p.chart === 'bars' ? 'bars' : 'line';
+  if (p.bgImage) { de.dataset.bgimg = '1'; de.style.setProperty('--bg-img', `url("${p.bgImage}")`); de.style.setProperty('--veil', `${Math.max(50, Math.min(95, Number(p.veil) || 85))}%`); } else { delete de.dataset.bgimg; de.style.removeProperty('--bg-img'); }
   const theme = p.theme || 'auto';
   const dark = theme === 'dark' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   de.dataset.theme = dark ? 'dark' : 'light';
@@ -49,33 +74,63 @@ export function applyPrefs(p = {}) {
 }
 
 export async function settingsPage(el) {
-  const p = { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', density: 'comfortable', font: 'md', preset: 'moas', ...(S.user.prefs || {}) };
-  p.grad = p.grad === false ? '0' : '1';
   const ceo = isCeo();
+  const p = { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', density: 'comfortable', font: 'md', preset: 'moas', bnFont: 'noto', enFont: 'inter', chart: 'line', bgImage: '', veil: 85, ...(S.user.prefs || {}) };
+  const look = (S.settings && S.settings.look) || {};
+  const locked = !ceo && !!look.lock; const canColor = ceo || look.allowColor !== false; const canBg = ceo || look.allowBg !== false;
+  p.grad = p.grad === false ? '0' : '1';
   const months = ceo ? await get('/api/months') : [];
   const recent = []; { const d = new Date(S.today + 'T00:00:00Z'); for (let i = 0; i < 12; i++) { recent.push(d.toISOString().slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); } }
   const st = S.settings; const c = st.company || {};
   const seg = (name, opts) => `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${p[name] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const html = `<div class="page-head"><div><h1>সেটিংস</h1><p>${ceo ? 'আপনার চেহারা, ব্যবসার নিয়ম আর নিরাপত্তা' : 'আপনার টিম পোর্টাল যেমন চান তেমন সাজান — সেভ থাকবে যেকোনো ডিভাইসে'}</p></div></div>
   <div class="grid g2">
-    <div class="card stack span2 appearance"><div class="row between"><h2>${icon('layout', 'ico')} চেহারা ও ভাষা</h2><span class="small muted">পরিবর্তন সাথে সাথে দেখা যায় — পছন্দ হলে সেভ করুন</span></div>
-      <div class="grid g2">
-        <div class="stack">
-          <div><div class="small muted lbl">ভাষা</div><div class="seg" data-lang>${[['bn', 'বাংলা'], ['en', 'English']].map(([v, l]) => `<button type="button" data-v="${v}" class="${getLang() === v ? 'on' : ''}" data-noi18n>${l}</button>`).join('')}</div></div>
-          <div><div class="small muted lbl">মোড</div>${seg('theme', [['light', '☀️ লাইট'], ['dark', '🌙 ডার্ক'], ['auto', 'অটো']])}</div>
-          <div><div class="small muted lbl">ব্যাকগ্রাউন্ড</div>${seg('bg', [['plain', 'সাধারণ'], ['soft', 'হালকা গ্রেডিয়েন্ট'], ['mesh', 'রঙিন মেশ']])}</div>
-          <div><div class="small muted lbl">বাটন ও কার্ড</div>${seg('grad', [['1', 'গ্রেডিয়েন্ট'], ['0', 'এক রং']])}</div>
-          <div><div class="small muted lbl">ঘনত্ব</div>${seg('density', [['comfortable', 'আরামদায়ক'], ['compact', 'কমপ্যাক্ট']])}</div>
-          <div><div class="small muted lbl">লেখার সাইজ</div>${seg('font', [['sm', 'ছোট'], ['md', 'মাঝারি'], ['lg', 'বড়']])}</div>
+    <div class="card span2 appearance">
+      <div class="row between"><div><h2>${icon('layout', 'ico')} চেহারা ও ভাষা</h2><div class="small muted">পরিবর্তন সাথে সাথে দেখা যায় — পছন্দ হলে সেভ করুন</div></div>
+        <div class="row"><button class="btn" data-act="resetPrefs">ডিফল্টে ফিরুন</button><button class="btn primary" data-act="savePrefs">${icon('check')} সেভ করুন</button></div></div>
+      ${locked ? '<div class="ap-lockmsg" style="margin-top:12px">CEO সবার জন্য একই চেহারা ঠিক করে দিয়েছেন — আপনি ভাষা আর লেখার সাইজ বদলাতে পারবেন।</div>' : ''}
+      <div class="ap" style="margin-top:14px">
+        <div class="ap-col">
+          ${locked ? '' : `<div class="ap-sec"><h3>মোড</h3>
+            <div class="ap-grid c3">${[['light', 'লাইট', 'sun'], ['dark', 'ডার্ক', 'moon'], ['auto', 'অটো', 'monitor']].map(([v, l, ic]) => `<button type="button" class="ap-opt ap-mode ${p.theme === v ? 'on' : ''}" data-k="theme" data-v="${v}">${icon(ic)}<span>${l}</span></button>`).join('')}</div></div>
+          ${canColor ? `<div class="ap-sec"><h3>থিম</h3><div class="ap-sub">একটায় চাপ দিলেই পুরো সফটওয়্যারে বদলাবে</div>
+            <div class="ap-grid c5">${PRESETS.map((t) => `<button type="button" class="ap-opt ap-theme ${p.preset === t.id ? 'on' : ''}" data-theme-id="${t.id}"><span class="tp" style="background:${t.bg}"><i style="background:${t.card};border-right:1px solid ${t.mode === 'dark' ? '#2E2F34' : '#ECECEA'}"></i><b><u style="background:${t.a}"></u><s style="background:${t.card}"></s></b></span><span data-noi18n>${t.name}</span></button>`).join('')}</div>
+            <div class="ap-sw"><span class="small muted" style="margin-right:4px">নিজের রং</span>${SWATCHES.map((c) => `<button type="button" aria-label="রং" data-sw="${c}" class="${p.accent === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}<label title="অন্য রং"><input type="color" id="apColor" value="${p.accent}">অন্য রং</label></div></div>` : ''}
+          <div class="ap-sec"><h3>ফন্ট — বাংলা ও ইংরেজি</h3><div class="ap-sub">বাংলা আর ইংরেজি আলাদা করে বাছুন — দুটো মিলিয়ে দেখাবে</div>
+            <div class="small muted lbl" style="margin-top:12px">বাংলা ফন্ট</div>
+            <div class="ap-grid">${BN_FONTS.map(([v, n, note, fam]) => `<button type="button" class="ap-opt ap-font ${p.bnFont === v ? 'on' : ''}" data-k="bnFont" data-v="${v}"><span class="rd"></span><span class="nm"><b data-noi18n>${n}</b><small>${note}</small></span><span class="smp" data-noi18n style="font-family:${fam},sans-serif">ক্ষ্ম ন্ত্র স্ট্র · আজকের সেল</span></button>`).join('')}</div>
+            <div class="small muted lbl" style="margin-top:14px">ইংরেজি ফন্ট (সংখ্যাও এই ফন্টে)</div>
+            <div class="ap-grid c2">${EN_FONTS.map(([v, n, note, fam]) => `<button type="button" class="ap-opt ap-font ${p.enFont === v ? 'on' : ''}" data-k="enFont" data-v="${v}" data-noi18n><span class="rd"></span><span class="nm"><b>${n}</b><small>${note}</small></span><span class="smp" style="font-family:${fam},sans-serif">Sales ৳42,500</span></button>`).join('')}</div>
+          </div>` }
+          <div class="ap-sec"><div class="ap-grid c2" style="margin-top:0">
+            <div><h3>লেখার সাইজ</h3><div class="ap-seg">${[['sm', 'ছোট'], ['md', 'মাঝারি'], ['lg', 'বড়']].map(([v, l]) => `<button type="button" class="${p.font === v ? 'on' : ''}" data-k="font" data-v="${v}">${l}</button>`).join('')}</div></div>
+            <div><h3>ভাষা</h3><div class="ap-seg" data-lang>${[['bn', 'বাংলা'], ['en', 'English']].map(([v, l]) => `<button type="button" data-v="${v}" class="${getLang() === v ? 'on' : ''}" data-noi18n>${l}</button>`).join('')}</div></div>
+          </div></div>
+          ${locked ? '' : `<div class="ap-sec"><h3>চার্টের ধরন</h3><div class="ap-sub">ড্যাশবোর্ডের আয়ের চার্ট কেমন দেখাবে</div>
+            <div class="ap-grid c2">${[['line', 'লাইন', '<path d="M4 40 C20 30 28 36 40 26 S64 30 76 16 S100 20 116 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'], ['bars', 'বার', '<path d="M12 50V30M30 50V20M48 50V32M66 50V12M84 50V26M102 50V16" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>']].map(([v, l, svg]) => `<button type="button" class="ap-opt ap-chart ${p.chart === v ? 'on' : ''}" data-k="chart" data-v="${v}" style="color:var(--accent)"><svg viewBox="0 0 120 54" aria-hidden="true">${svg}</svg><span style="color:var(--text)">${l}</span></button>`).join('')}</div></div>
+          <details class="ap-sec ap-more"><summary>${icon('sliders', 'ico')} আরও অপশন</summary>
+            <div class="ap-grid c3">
+              <div><div class="small muted lbl">ব্যাকগ্রাউন্ড</div><div class="ap-seg">${[['plain', 'সাধারণ'], ['soft', 'হালকা'], ['mesh', 'রঙিন']].map(([v, l]) => `<button type="button" class="${p.bg === v ? 'on' : ''}" data-k="bg" data-v="${v}">${l}</button>`).join('')}</div></div>
+              <div><div class="small muted lbl">বাটন ও কার্ড</div><div class="ap-seg">${[['1', 'গ্রেডিয়েন্ট'], ['0', 'এক রং']].map(([v, l]) => `<button type="button" class="${p.grad === v ? 'on' : ''}" data-k="grad" data-v="${v}">${l}</button>`).join('')}</div></div>
+              <div><div class="small muted lbl">ঘনত্ব</div><div class="ap-seg">${[['comfortable', 'আরামদায়ক'], ['compact', 'কমপ্যাক্ট']].map(([v, l]) => `<button type="button" class="${p.density === v ? 'on' : ''}" data-k="density" data-v="${v}">${l}</button>`).join('')}</div></div>
+            </div></details>`}
         </div>
-        <div class="stack">
-          <div><div class="small muted lbl">থিম</div><div class="presets">${PRESETS.map((t) => `<button type="button" class="preset ${p.preset === t.id || (!p.preset && t.id === 'moas') ? 'on' : ''}" data-preset="${t.id}"><span class="pv" style="background:linear-gradient(135deg,${t.a},${t.b})"></span><span data-noi18n>${t.name}</span></button>`).join('')}</div></div>
-          <div><div class="small muted lbl">নিজের রং বানান</div><div class="row"><label class="row small">রং ১ <input type="color" id="c1" value="${p.accent}"></label><label class="row small">রং ২ <input type="color" id="c2" value="${p.accent2 || '#EF4444'}"></label><span class="pv big" id="pvCustom" style="background:linear-gradient(135deg,${p.accent},${p.accent2 || '#EF4444'})"></span></div></div>
-          <div class="preview-card"><div class="kpi accent card"><div class="label">প্রিভিউ</div><div class="value">৳1,25,000</div><div class="foot">এভাবে দেখাবে</div></div><button type="button" class="btn primary">${icon('plus')} নতুন সেল</button></div>
+        <div class="ap-col">
+          ${canBg && !locked ? `<div class="ap-sec"><h3>ব্যাকগ্রাউন্ড ছবি</h3>
+            <label class="ap-up ${p.bgImage ? 'has' : ''}" id="apUp" style="${p.bgImage ? `background-image:url('${esc(p.bgImage)}')` : ''}"><input type="file" accept="image/*" hidden id="apFile">${icon('image')}<b>${p.bgImage ? 'ছবি বদলাতে চাপুন' : 'ছবি আপলোড করুন'}</b><span>ড্যাশবোর্ডের পেছনে হালকা করে বসবে</span></label>
+            <div class="row between small" style="margin-top:12px"><span>ছবির উপর পর্দা</span><b id="apVeilN">${p.veil}%</b></div>
+            <input type="range" class="ap-range" id="apVeil" min="50" max="95" step="5" value="${p.veil}">
+            ${p.bgImage ? '<button class="btn sm" data-act="bgRemove" style="margin-top:8px">ছবি সরান</button>' : ''}</div>` : ''}
+          <div class="ap-sec"><h3>লাইভ প্রিভিউ</h3>
+            <div class="ap-pv"><div class="small muted">আজকের সেল · Today's sales</div><div class="v">৳42,500</div><div class="small muted">ক্লায়েন্ট: Rakib Fashion — প্রিমিয়াম প্যাকেজ</div><div class="bar"><i></i></div>
+              <div class="row" style="margin-top:12px"><button type="button" class="btn primary sm" style="flex:1">${icon('plus')} নতুন সেল</button><button type="button" class="btn sm">রিপোর্ট</button></div></div></div>
+          ${ceo ? `<div class="ap-sec" id="lookCard"><h3>সবার চেহারা — CEO কন্ট্রোল</h3><div class="ap-sub">এমপ্লয়িরা কী বদলাতে পারবে</div>
+            <label class="ap-tg"><span>আমার এই চেহারা সবার জন্য লক করুন</span><input type="checkbox" id="lkLock" ${look.lock ? 'checked' : ''}></label>
+            <label class="ap-tg"><span>এমপ্লয়িরা রং বদলাতে পারবে</span><input type="checkbox" id="lkColor" ${look.allowColor !== false ? 'checked' : ''}></label>
+            <label class="ap-tg"><span>এমপ্লয়িরা ব্যাকগ্রাউন্ড ছবি দিতে পারবে</span><input type="checkbox" id="lkBg" ${look.allowBg !== false ? 'checked' : ''}></label>
+            <button class="btn primary sm" data-act="saveLook" style="margin-top:10px">সবার জন্য সেভ</button></div>` : ''}
         </div>
       </div>
-      <div class="row"><button class="btn primary" data-act="savePrefs">${icon('check')} সেভ করুন</button><button class="btn" data-act="resetPrefs">ডিফল্টে ফিরুন</button></div>
-      <p class="small muted">ড্যাশবোর্ডের কার্ড সাজাতে ড্যাশবোর্ডে "সাজান" বাটনে চাপুন। প্রত্যেকের পছন্দ তার নিজের লগইনে সেভ থাকে।</p>
     </div>
     <div class="card"><h2>${icon('key', 'ico')} পাসওয়ার্ড বদল</h2>${S.user.role === 'team' ? '<p class="small muted">এই লগইন পুরো টিম শেয়ার করে — বদলালে টিমের সবাইকে জানিয়ে দিন।</p>' : ''}
       <form id="pw" class="stack" style="margin-top:10px"><label class="field">বর্তমান পাসওয়ার্ড<input type="password" name="current" autocomplete="current-password" required></label>
@@ -103,7 +158,12 @@ export async function settingsPage(el) {
   const cur = { ...p };
   mount(el, html, {
     savePrefs: async (b) => withBusy(b, async () => { const r = await put('/api/me/prefs', { ...S.user.prefs, ...cur, grad: cur.grad !== '0', lang: getLang() }); S.user.prefs = r.user.prefs; applyPrefs(S.user.prefs); toast('সেভ হয়েছে', 'ok'); }),
-    resetPrefs: async () => { const r = await put('/api/me/prefs', { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', preset: 'moas', density: 'comfortable', font: 'md', cards: [], lang: getLang() }); S.user.prefs = r.user.prefs; applyPrefs(S.user.prefs); window.dispatchEvent(new Event('mst:refresh')); },
+    resetPrefs: async () => { const r = await put('/api/me/prefs', { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', preset: 'moas', density: 'comfortable', font: 'md', bnFont: 'noto', enFont: 'inter', chart: 'line', bgImage: '', veil: 85, cards: [], lang: getLang() }); S.user.prefs = r.user.prefs; applyPrefs(S.user.prefs); window.dispatchEvent(new Event('mst:refresh')); },
+    bgRemove: (b) => { cur.bgImage = ''; applyPrefs({ ...cur, grad: cur.grad !== '0' }); const up = b.closest('.appearance').querySelector('#apUp'); b.remove(); if (up) { up.classList.remove('has'); up.style.backgroundImage = ''; up.querySelector('b').textContent = 'ছবি আপলোড করুন'; } toast('ছবি সরানো হয়েছে — সেভ করুন', 'ok'); },
+    saveLook: async (b) => withBusy(b, async () => {
+      const lc = b.closest('#lookCard'); const lookNew = { lock: lc.querySelector('#lkLock').checked, allowColor: lc.querySelector('#lkColor').checked, allowBg: lc.querySelector('#lkBg').checked, prefs: { ...cur, grad: cur.grad !== '0' } };
+      try { await put('/api/settings', { look: lookNew }); S.settings.look = { ...lookNew, prefs: lookNew.lock ? lookNew.prefs : null }; toast(lookNew.lock ? 'সবার চেহারা লক হয়েছে — এমপ্লয়িরা আপনার এই চেহারা দেখবেন' : 'সেভ হয়েছে', 'ok', 5000); } catch (e) { errToast(e); }
+    }),
     saveBiz: async (b) => withBusy(b, async () => {
       try {
         const d = formData(document.getElementById('biz'));
@@ -121,24 +181,32 @@ export async function settingsPage(el) {
     if (ceo) dailySmsSettings(root.querySelector('#dsCard'));
     if (ceo) notifySettings(root.querySelector('#ntCard'));
     if (ceo) backupSettings(root.querySelector('#bkCard'));
-    root.querySelectorAll('[data-seg] button').forEach((bt) => bt.addEventListener('click', () => {
-      const g = bt.closest('[data-seg]'); g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === bt));
-      cur[g.dataset.seg] = bt.dataset.v; applyPrefs({ ...cur, grad: cur.grad !== '0' });
+    const ap = root.querySelector('.appearance');
+    const live = () => applyPrefs({ ...cur, grad: cur.grad !== '0' });
+    const mark = (sel, el) => ap.querySelectorAll(sel).forEach((x) => x.classList.toggle('on', x === el));
+    ap.querySelectorAll('[data-k]').forEach((bt) => bt.addEventListener('click', () => {
+      cur[bt.dataset.k] = bt.dataset.v; mark(`[data-k="${bt.dataset.k}"]`, bt); live();
     }));
-    root.querySelectorAll('[data-lang] button').forEach((bt) => bt.addEventListener('click', () => {
-      root.querySelectorAll('[data-lang] button').forEach((x) => x.classList.toggle('on', x === bt));
+    ap.querySelectorAll('[data-theme-id]').forEach((bt) => bt.addEventListener('click', () => {
+      const t = PRESETS.find((x) => x.id === bt.dataset.themeId);
+      Object.assign(cur, { accent: t.a, accent2: t.b, preset: t.id, theme: t.mode });
+      mark('[data-theme-id]', bt); mark('[data-k="theme"]', ap.querySelector(`[data-k="theme"][data-v="${t.mode}"]`)); mark('[data-sw]', null); live();
+    }));
+    const pickColor = (c) => { Object.assign(cur, { accent: c, accent2: shade(c, -0.25), preset: 'custom' }); mark('[data-theme-id]', null); mark('[data-sw]', ap.querySelector(`[data-sw="${c}"]`)); live(); };
+    ap.querySelectorAll('[data-sw]').forEach((bt) => bt.addEventListener('click', () => pickColor(bt.dataset.sw)));
+    const col = ap.querySelector('#apColor'); if (col) col.addEventListener('input', (e) => pickColor(e.target.value));
+    ap.querySelectorAll('[data-lang] button').forEach((bt) => bt.addEventListener('click', () => {
+      mark('[data-lang] button', bt);
       setLang(bt.dataset.v);
       put('/api/me/prefs', { ...S.user.prefs, lang: bt.dataset.v }).then((r) => { S.user.prefs = r.user.prefs; }).catch(() => {});
     }));
-    const live = () => { applyPrefs({ ...cur, grad: cur.grad !== '0' }); const pv = root.querySelector('#pvCustom'); pv.style.background = `linear-gradient(135deg,${cur.accent},${cur.accent2})`; };
-    root.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
-      const t = PRESETS.find((x) => x.id === b.dataset.preset);
-      Object.assign(cur, { accent: t.a, accent2: t.b, preset: t.id });
-      root.querySelector('#c1').value = t.a; root.querySelector('#c2').value = t.b;
-      root.querySelectorAll('[data-preset]').forEach((x) => x.classList.toggle('on', x === b)); live();
-    }));
-    root.querySelector('#c1').addEventListener('input', (e) => { cur.accent = e.target.value; cur.preset = 'custom'; root.querySelectorAll('[data-preset]').forEach((x) => x.classList.remove('on')); live(); });
-    root.querySelector('#c2').addEventListener('input', (e) => { cur.accent2 = e.target.value; cur.preset = 'custom'; root.querySelectorAll('[data-preset]').forEach((x) => x.classList.remove('on')); live(); });
+    const file = ap.querySelector('#apFile');
+    if (file) file.addEventListener('change', async () => {
+      const up = ap.querySelector('#apUp'); up.querySelector('b').textContent = 'আপলোড হচ্ছে…';
+      try { cur.bgImage = await uploadImage(file.files[0], 1920); up.classList.add('has'); up.style.backgroundImage = `url('${cur.bgImage}')`; up.querySelector('b').textContent = 'ছবি বদলাতে চাপুন'; live(); toast('ছবি বসেছে — পছন্দ হলে সেভ করুন', 'ok'); } catch (e) { up.querySelector('b').textContent = 'ছবি আপলোড করুন'; errToast(e); }
+    });
+    const veil = ap.querySelector('#apVeil');
+    if (veil) veil.addEventListener('input', () => { cur.veil = Number(veil.value); ap.querySelector('#apVeilN').textContent = `${veil.value}%`; live(); });
     root.querySelector('#pw').addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await put('/api/me/password', formData(e.target)); e.target.reset(); toast('পাসওয়ার্ড বদলানো হয়েছে', 'ok'); } catch (err) { errToast(err); }

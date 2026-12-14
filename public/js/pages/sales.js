@@ -68,7 +68,7 @@ export async function salesPage(el, { query }) {
         ${isCeo() ? `<td data-l="Profit" class="num">${tk(s.profit)}<div class="tiny faint">${pct(s.margin, 1)}</div></td>` : ''}
         <td data-l="স্ট্যাটাস">${statusChip(s.status)}</td>
         <td class="row-acts"><button class="wa-mini" data-wa="${s._id}" title="WhatsApp-এ ইনভয়েস পাঠান">${icon('whatsapp')}</button></td>
-      </tr>`).join('') : `<tr><td colspan="11"><div class="empty"><div class="big">🔍</div>কোনো সেল পাওয়া যায়নি</div></td></tr>`;
+      </tr>`).join('') : `<tr><td colspan="11"><div class="empty"><div class="big">${icon('search')}</div>কোনো সেল পাওয়া যায়নি</div></td></tr>`;
   }
   mount(el, html, {
     export: () => exportModal(teamId),
@@ -168,7 +168,7 @@ async function sendInvoiceSms(saleId, btn) {
 }
 function savedModal(out) {
   modal({
-    title: '🎉 সেল সেভ হয়েছে',
+    title: 'সেল সেভ হয়েছে',
     body: `<div class="saved-box"><div class="saved-ic">${icon('check')}</div>
       <b>${esc((out.client && out.client.name) || '')}</b><span>মোট ${tk(out.total)} · ${out.due > 0 ? `বাকি ${tk(out.due)}` : 'সম্পূর্ণ পরিশোধিত'}</span>
       <p>ক্লায়েন্টকে এখনই ইনভয়েস পাঠিয়ে দিন — এক ক্লিকে WhatsApp খুলবে, মেসেজ আর লিংক রেডি থাকবে।</p>
@@ -255,7 +255,7 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
     </div>
   </form></div>`;
   modal({
-    title: editing ? 'সেল এডিট' : '🚀 নতুন সেল', wide: true, body,
+    title: editing ? 'সেল এডিট' : 'নতুন সেল', wide: true, body,
     foot: `<button class="btn" data-close>বাতিল</button><button class="btn primary sf-save" data-act="save">${icon('check')} সেভ করুন</button>`,
     onMount: (m, close) => {
       m.classList.add('sf-modal');
@@ -459,7 +459,7 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
         } else if (paySeg) { setPay(false); lines.push(['muted', '💳 পেমেন্ট এখনো পাওয়া যায়নি (বাকি)']); }
         renderSplit(); recalc();
         (d.notes || []).filter((n) => !/সার্ভিস বুঝতে|মাধ্যম বুঝতে/.test(n)).forEach((n) => lines.push(['warn', '⚠️ ' + esc(n)]));
-        m.querySelector('#aiOut').innerHTML = `<div class="ai-res"><div class="ai-res-h">${d.engine === 'rules' ? '⚡ পূরণ হয়েছে' : '✨ AI পূরণ করেছে'} — দেখে নিয়ে <b>সেভ</b> চাপুন</div>
+        m.querySelector('#aiOut').innerHTML = `<div class="ai-res"><div class="ai-res-h">${d.engine === 'rules' ? 'পূরণ হয়েছে' : 'AI পূরণ করেছে'} — দেখে নিয়ে <b>সেভ</b> চাপুন</div>
           ${lines.map(([k, v]) => `<div class="ai-li ${k}">${v}</div>`).join('')}</div>`;
       };
       const aiText = m.querySelector('#aiText');

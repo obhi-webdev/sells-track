@@ -101,17 +101,26 @@ export async function teamsPage(el) {
   const pwInfo = (u) => `${u.resetRequestedAt ? '<span class="chip bad">পাসওয়ার্ড ভুলে গেছে</span> ' : ''}<span class="muted">${u.passSetAt ? `পাসওয়ার্ড ${u.passSetBy === 'self' ? 'নিজে বদলেছে' : 'CEO সেট করেছেন'} · ${dateFmt(u.passSetAt)}` : 'পাসওয়ার্ড আগের সিস্টেমে সেট'}</span>`;
   const html = `<div class="page-head"><div><h1>টিম ও লগইন</h1><p>প্রতিটা টিমের একটা লগইন। মেম্বার যোগ/বাদ, টিম বদল, পাসওয়ার্ড সেট এখান থেকে।</p></div>
     <div class="row"><button class="btn" data-act="viewPw">${icon('key')} সব পাসওয়ার্ড দেখুন</button><button class="btn primary" data-act="addTeam">${icon('plus')} নতুন টিম</button></div></div>
-  <div class="grid g2">${S.teams.map((t) => {
+  <div class="tm-grid">${S.teams.map((t) => {
     const u = users.find((x) => x.teamId === t._id);
     const mem = S.members.filter((m) => m.teamId === t._id);
-    return `<div class="card" style="${t.active === false ? 'opacity:.6' : ''}"><div class="card-head"><h2 class="row"><i class="dot" style="background:${t.color}"></i>${esc(t.name)}</h2>
-      <div class="row"><span class="chip">${t.mode === 'shared' ? 'শেয়ার্ড' : 'ইন্ডিভিজুয়াল'}</span><button class="btn sm" data-act="editTeam" data-id="${t._id}">${icon('edit')}</button></div></div>
-      ${u ? `<div class="row between small" style="padding:8px 10px;background:var(--surface-2);border-radius:10px"><span>${icon('key', 'ico')} লগইন: <b>${esc(u.username)}</b> ${u.active ? '' : '<span class="chip bad">বন্ধ</span>'}<br><span class="muted">শেষ লগইন: ${u.lastLogin ? timeAgo(u.lastLogin) : 'কখনো না'}</span><br>${pwInfo(u)}</span>
-        <span class="row"><button class="btn sm ${u.resetRequestedAt ? 'primary' : ''}" data-act="reset" data-id="${u._id}" data-user="${esc(u.username)}">পাসওয়ার্ড সেট</button><button class="btn sm" data-act="toggleUser" data-id="${u._id}" data-on="${u.active ? 1 : 0}">${u.active ? 'লগইন বন্ধ' : 'চালু'}</button></span></div>` : t.kind === 'ceo' ? '<div class="small muted">CEO লগইন দিয়েই এই টিমে সেল এন্ট্রি দিন।</div>' : ''}
-      <div style="margin-top:8px">${mem.map(memberCard).join('') || '<div class="small muted">কোনো মেম্বার নেই</div>'}</div>
-      <button class="btn sm" style="margin-top:8px" data-act="addMember" data-team="${t._id}">${icon('plus')} মেম্বার</button></div>`;
+    const act = mem.filter((m) => m.active !== false).length;
+    return `<div class="card tm-card ${t.active === false ? 'off' : ''}" style="--tc:${t.color}">
+      <div class="tm-head"><span class="tm-mark">${esc((t.name || '?').replace(/^Team\s+/i, '').trim()[0] || '?')}</span>
+        <div class="grow"><h2>${esc(t.name)}</h2><div class="tm-sub">${t.mode === 'shared' ? 'শেয়ার্ড টিম' : 'ইন্ডিভিজুয়াল টিম'} · ${act} জন মেম্বার${t.active === false ? ' · নিষ্ক্রিয়' : ''}</div></div>
+        <button class="btn sm icon" data-act="editTeam" data-id="${t._id}" title="টিম এডিট">${icon('edit')}</button></div>
+      ${u ? `<div class="tm-login">
+          <div><span>লগইন আইডি</span><b>${esc(u.username)}</b></div>
+          <div><span>অবস্থা</span><b class="tm-st ${u.active ? 'on' : 'off'}">${u.active ? 'চালু' : 'বন্ধ'}</b></div>
+          <div><span>শেষ লগইন</span><b>${u.lastLogin ? timeAgo(u.lastLogin) : 'কখনো না'}</b></div>
+          <div class="tm-pw"><span>পাসওয়ার্ড</span>${pwInfo(u)}</div>
+          <div class="tm-acts"><button class="btn sm ${u.resetRequestedAt ? 'primary' : ''}" data-act="reset" data-id="${u._id}" data-user="${esc(u.username)}">${icon('key')} পাসওয়ার্ড সেট</button><button class="btn sm" data-act="toggleUser" data-id="${u._id}" data-on="${u.active ? 1 : 0}">${u.active ? 'লগইন বন্ধ' : 'চালু করুন'}</button></div>
+        </div>` : t.kind === 'ceo' ? '<div class="tm-note">CEO লগইন দিয়েই এই টিমে সেল এন্ট্রি দিন।</div>' : ''}
+      <div class="tm-mem">${mem.map(memberCard).join('') || '<div class="small muted">কোনো মেম্বার নেই</div>'}</div>
+      <button class="btn sm ghost tm-add" data-act="addMember" data-team="${t._id}">${icon('plus')} মেম্বার যোগ করুন</button></div>`;
   }).join('')}
-  <div class="card"><h2>অন্যান্য লগইন</h2>${users.filter((u) => !u.teamId).map((u) => `<div class="list-item"><span class="avatar">${icon(u.role === 'ceo' ? 'shield' : 'card')}</span><div class="grow"><b>${esc(u.name)}</b><div class="small muted">${esc(u.username)} · ${u.role === 'ceo' ? 'CEO' : 'Accounts — পেমেন্ট ভেরিফাই, রিফান্ড ফেরত, বোনাস; raw profit দেখে না'}</div></div>${u.role !== 'ceo' ? `<div class="right"><button class="btn sm ${u.resetRequestedAt ? 'primary' : ''}" data-act="reset" data-id="${u._id}" data-user="${esc(u.username)}">পাসওয়ার্ড সেট</button><div class="tiny" style="margin-top:4px">${pwInfo(u)}</div></div>` : ''}</div>`).join('')}</div></div>`;
+  <div class="card tm-card"><div class="tm-head"><span class="tm-mark" style="--tc:#18191B">${icon('shield')}</span><div class="grow"><h2>অন্যান্য লগইন</h2><div class="tm-sub">CEO আর Accounts</div></div></div>
+    ${users.filter((u) => !u.teamId).map((u) => `<div class="tm-other"><span class="avatar">${icon(u.role === 'ceo' ? 'shield' : 'card')}</span><div class="grow"><b>${esc(u.name)}</b><div class="small muted">${esc(u.username)} · ${u.role === 'ceo' ? 'CEO' : 'Accounts — পেমেন্ট ভেরিফাই, রিফান্ড, বোনাস'}</div>${u.role !== 'ceo' ? `<div class="tiny" style="margin-top:3px">${pwInfo(u)}</div>` : ''}</div>${u.role !== 'ceo' ? `<button class="btn sm ${u.resetRequestedAt ? 'primary' : ''}" data-act="reset" data-id="${u._id}" data-user="${esc(u.username)}">${icon('key')} পাসওয়ার্ড সেট</button>` : ''}</div>`).join('')}</div></div>`;
   mount(el, html, {
     addTeam: () => modal({
       title: 'নতুন টিম',
@@ -181,7 +190,7 @@ function unitSection() {
       <table class="t" style="margin-top:10px"><thead><tr><th>প্যানেল</th><th class="num">কেনা (প্রতি ${per})</th><th class="num">মার্জিন</th></tr></thead><tbody>
       ${(x.sources || []).map((src) => { const m = (x.price || 0) - src.rate; return `<tr><td>${esc(src.name)}</td><td class="num">৳${src.rate}</td><td class="num ${m < 0 ? 'neg' : ''}">৳${m.toFixed(0)}${x.price ? ` (${((m / x.price) * 100).toFixed(0)}%)` : ''}</td></tr>`; }).join('') || '<tr><td colspan="3" class="muted small">এখনো কোনো প্যানেল যোগ করা হয়নি</td></tr>'}
       </tbody></table></div>`;
-  }).join('') || '<div class="card empty"><div class="big">👍</div>এখনো কোনো প্যানেল সার্ভিস নেই। "নতুন প্যানেল সার্ভিস" চেপে পেজ লাইক, ফলোয়ার, রিভিউ যোগ করুন।</div>'}</div>`;
+  }).join('') || '<div class="card empty">এখনো কোনো প্যানেল সার্ভিস নেই। "নতুন প্যানেল সার্ভিস" চেপে পেজ লাইক, ফলোয়ার, রিভিউ যোগ করুন।</div>'}</div>`;
 }
 function unitForm(x) {
   const srcRow = (src = {}) => `<div class="src-row" data-srow><input type="hidden" name="sid" value="${esc(src._id || '')}"><input name="sname" placeholder="প্যানেলের নাম (যেমন SMM Panel A)" value="${esc(src.name || '')}"><input name="srate" type="number" step="0.01" min="0" placeholder="কেনার দাম ৳" value="${src.rate != null ? src.rate : ''}"><button type="button" class="btn icon danger" data-rm title="বাদ">${icon('trash')}</button></div>`;

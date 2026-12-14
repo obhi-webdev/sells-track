@@ -30,7 +30,7 @@ export async function tasksPage(el) {
           <span>${icon('edit', 'ico')} ${esc(t.creatorName)}</span>
           ${t.dueDate ? `<span class="${od ? 'late' : ''}">${icon('clock', 'ico')} ${dateFmt(t.dueDate)}${od ? ' — সময় পার' : ''}</span>` : ''}
           ${t.total > 1 ? `<span>${t.doneCount}/${t.total} সম্পন্ন</span>` : ''}
-          ${t.comments && t.comments.length ? `<span>💬 ${t.comments.length}</span>` : ''}
+          ${t.comments && t.comments.length ? `<span>${icon('message')} ${t.comments.length}</span>` : ''}
         </div>
       </div>
       <span class="chip ${ST[t.status][1]}">${ST[t.status][0]}</span>
@@ -47,7 +47,7 @@ export async function tasksPage(el) {
   </div>
   <div class="card">
     <div class="tabs">${tabs.map(([k, l, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-t="${k}">${l}${n ? ` <span class="badge" style="background:var(--accent)">${n}</span>` : ''}</button>`).join('')}</div>
-    <div class="task-list">${pick.length ? pick.map(card).join('') : `<div class="empty"><div class="big">✅</div>${tab === 'mine' ? 'আপনার কোনো কাজ বাকি নেই' : 'কিছু নেই'}</div>`}</div>
+    <div class="task-list">${pick.length ? pick.map(card).join('') : `<div class="empty"><div class="big">${icon('checkCircle')}</div>${tab === 'mine' ? 'আপনার কোনো কাজ বাকি নেই' : 'কিছু নেই'}</div>`}</div>
   </div>`;
   mount(el, html, {
     tab: (b) => { tab = b.dataset.t; refresh(); },

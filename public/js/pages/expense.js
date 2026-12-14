@@ -161,7 +161,7 @@ function openForm(m, e, done) {
 // ---------- employee view ----------
 async function employeeView(el, m) {
   const mine = await get('/api/expenses/mine');
-  const html = `<div class="page-head"><div><h1>খরচ</h1><p>অফিসের কোনো খরচ করলে এখানে জমা দিন — CEO/Accounts রিভিউ করবেন।</p></div><button class="btn" data-act="voice">🎤 ভয়েসে বলুন</button></div>
+  const html = `<div class="page-head"><div><h1>খরচ</h1><p>অফিসের কোনো খরচ করলে এখানে জমা দিন — CEO/Accounts রিভিউ করবেন।</p></div><button class="btn" data-act="voice">${icon('mic')} ভয়েসে বলুন</button></div>
   <div class="xgrid">
     <div class="card"><div class="card-head"><h2>${icon('plus', 'ico')} খরচ যোগ করুন</h2></div>${formHtml(m)}
       <div class="row" style="margin-top:12px"><button class="btn primary" data-act="submit">${icon('check')} জমা দিন</button></div></div>
@@ -190,7 +190,7 @@ export async function expensePage(el, { query }) {
   if (!META.admin) return employeeView(el, META);
   const tab = TABS.some(([k, , c]) => k === query.tab && (!c || isCeo())) ? query.tab : 'overview';
   const head = `<div class="page-head"><div><h1>খরচ</h1><p>সেলসের হিসাব থেকে আলাদা · ${isCeo() ? 'শুধু আপনি পুরো হিসাব দেখেন' : 'স্যালারি ও প্রাইভেট খরচ CEO ছাড়া কেউ দেখে না'}</p></div>
-    <div class="row"><button class="btn" data-act="voice">🎤 ভয়েসে বলুন</button><button class="btn" data-act="bulk">${icon('spark')} স্ক্রিনশট থেকে (একসাথে)</button><button class="btn" data-act="import">${icon('download')} এক্সেল ইমপোর্ট</button><button class="btn primary" data-act="add">${icon('plus')} নতুন খরচ</button></div></div>
+    <div class="row"><button class="btn" data-act="voice">${icon('mic')} ভয়েসে বলুন</button><button class="btn" data-act="bulk">${icon('spark')} স্ক্রিনশট থেকে (একসাথে)</button><button class="btn" data-act="import">${icon('download')} এক্সেল ইমপোর্ট</button><button class="btn primary" data-act="add">${icon('plus')} নতুন খরচ</button></div></div>
     <div class="xtabs">${TABS.filter(([, , c]) => !c || isCeo()).map(([k, l]) => `<a href="#/expense?tab=${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>`;
   const common = { voice: () => voiceEntry(META), add: () => openForm(META, null, refresh), bulk: () => bulkScan(META), import: () => importExcel(META) };
   if (tab === 'overview') return overview(el, head, common);
@@ -260,7 +260,7 @@ async function listTab(el, head, common, query, kind) {
   <div class="card"><div class="table-wrap"><table class="t cards"><thead><tr><th>তারিখ</th><th>ক্যাটাগরি</th><th>কাকে</th><th>মেথড / রেফ</th><th>জমা দিয়েছেন</th><th class="num">টাকা</th><th>স্ট্যাটাস</th><th></th></tr></thead><tbody>
     ${d.rows.length ? d.rows.map((e) => `<tr data-act="open" data-id="${e._id}" class="xclick">
       <td data-l="তারিখ">${dateFmt(e.date)}<div class="small faint">${esc(e.no)}</div></td>
-      <td data-l="ক্যাটাগরি">${esc(e.categoryName)}${e.ceoOnly ? ' 🔒' : ''}</td>
+      <td data-l="ক্যাটাগরি">${esc(e.categoryName)}${e.ceoOnly ? ` ${icon('lock')}` : ''}</td>
       <td data-l="কাকে">${esc(e.vendorName || e.clientName || e.payee || '—')}${e.serviceName ? `<div class="small faint">${esc(e.serviceName)}</div>` : ''}${e.saleRef ? `<div class="small faint">${esc(e.saleRef)}</div>` : ''}</td>
       <td data-l="মেথড">${esc(e.method)}<div class="small faint">${esc(e.ref || '')}</div></td>
       <td data-l="জমা">${esc(e.submittedByName)}</td>
@@ -366,7 +366,7 @@ async function salary(el, head, common, query) {
 }
 
 function salaryLock(el, head, common) {
-  mount(el, `${head}<div class="card xlock"><div class="xlock-ico">🔒</div><h2>স্যালারি লক করা</h2><p>খুলতে আপনার সফটওয়্যার লগইনের পাসওয়ার্ড দিন। ৩০ মিনিট পর বা ট্যাব বন্ধ করলে আবার লক হয়ে যাবে।</p>
+  mount(el, `${head}<div class="card xlock"><div class="xlock-ico">${icon('lock')}</div><h2>স্যালারি লক করা</h2><p>খুলতে আপনার সফটওয়্যার লগইনের পাসওয়ার্ড দিন। ৩০ মিনিট পর বা ট্যাব বন্ধ করলে আবার লক হয়ে যাবে।</p>
     <form id="lk" class="row" style="justify-content:center"><input type="password" name="password" autocomplete="current-password" placeholder="পাসওয়ার্ড" required style="max-width:240px"><button class="btn primary">খুলুন</button></form></div>`, common, (root) => {
     root.querySelector('#lk').onsubmit = (e) => { e.preventDefault(); const b = e.target.querySelector('button'); withBusy(b, async () => {
       try { const r = await post('/api/salary/unlock', { password: e.target.password.value }); sessionStorage.setItem('mst.salaryKey', r.key); sessionStorage.setItem('mst.salaryUntil', String(r.until)); refresh(); } catch (err) { errToast(err); e.target.password.value = ''; }
@@ -385,7 +385,7 @@ async function categories(el, head, common) {
       <td data-l="কে দেখবে"><select name="visibility" ${c.kind === 'salary' ? 'disabled' : ''}><option value="all" ${c.visibility !== 'ceo' ? 'selected' : ''}>সবাই (কর্মীরা দিতে পারবে)</option><option value="ceo" ${c.visibility === 'ceo' ? 'selected' : ''}>শুধু CEO 🔒</option></select></td>
       <td data-l="সক্রিয়"><input type="checkbox" name="active" ${c.active !== false ? 'checked' : ''}></td><td><button class="btn sm" data-act="save">সেভ</button></td></tr>`).join('')}
     <tr><td data-l="নতুন"><input id="nName" placeholder="নতুন ক্যাটাগরির নাম"></td><td><select id="nKind"><option value="general">সাধারণ</option><option value="vendor">ভ্যান্ডর</option><option value="refund">রিফান্ড</option></select></td>
-      <td><select id="nVis"><option value="all">সবাই</option><option value="ceo">শুধু CEO 🔒</option></select></td><td></td><td><button class="btn sm primary" data-act="new">${icon('plus')} যোগ</button></td></tr>
+      <td><select id="nVis"><option value="all">সবাই</option><option value="ceo">শুধু CEO</option></select></td><td></td><td><button class="btn sm primary" data-act="new">${icon('plus')} যোগ</button></td></tr>
   </tbody></table></div></div>
   <div class="card" style="margin-top:16px"><div class="card-head"><div><h2>ব্যাংক ও পেমেন্ট মেথড</h2><div class="sub">সেলসে যেগুলো আছে সেগুলো নিজে থেকে আসে · এখানে খরচের জন্য বাড়তি ব্যাংক/ওয়ালেট যোগ বা বাদ দিন</div></div></div>
     <div class="xchips">${META.methods.map((x) => `<span class="chip">${esc(x)}${(META.customMethods || []).includes(x) ? ` <button type="button" class="xchip-x" data-act="rmMethod" data-v="${esc(x)}" title="বাদ দিন">×</button>` : ''}</span>`).join('')}</div>
@@ -613,7 +613,7 @@ function voiceEntry(m) {
   const catOpts = (sel) => m.categories.map((c) => `<option value="${c._id}" ${c._id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const nameOf = (list, id) => ((list || []).find((x) => x._id === id) || {}).name || '';
   const card = (x, i) => `<div class="vcard ${x.done ? 'done' : ''}" data-i="${i}">
-    <div class="vc-top"><span class="chip ${x.type === 'salary' ? 'accent' : ''}">${x.type === 'salary' ? '💼 স্যালারি' : '🧾 খরচ'}</span>${x.done ? '<span class="chip good">✓ জমা হয়েছে</span>' : x.err ? `<span class="chip bad">${esc(x.err)}</span>` : ''}<button type="button" class="btn sm ghost icon" data-del title="বাদ দিন">${icon('x')}</button></div>
+    <div class="vc-top"><span class="chip ${x.type === 'salary' ? 'accent' : ''}">${x.type === 'salary' ? 'স্যালারি' : 'খরচ'}</span>${x.done ? '<span class="chip good">✓ জমা হয়েছে</span>' : x.err ? `<span class="chip bad">${esc(x.err)}</span>` : ''}<button type="button" class="btn sm ghost icon" data-del title="বাদ দিন">${icon('x')}</button></div>
     <div class="vc-grid">
       <label>তারিখ<input type="date" data-k="date" value="${esc(x.date)}" max="${m.today}"></label>
       <label>টাকা<input type="number" data-k="amount" value="${x.amount || ''}" placeholder="${x.type === 'salary' ? 'বেসিক থেকে' : '0'}"></label>
@@ -627,9 +627,9 @@ function voiceEntry(m) {
       <label class="span2">নোট<input data-k="note" value="${esc(x.note || '')}"></label>
     </div></div>`;
   modal({
-    title: '🎤 ভয়েসে খরচ', wide: true,
+    title: 'ভয়েসে খরচ', wide: true,
     body: `<div class="stack">
-      <div class="vmic"><button type="button" class="vmic-btn" id="vMic">🎤</button>
+      <div class="vmic"><button type="button" class="vmic-btn" id="vMic">${icon('mic')}</button>
         <div><b id="vState">চাপ দিয়ে বলুন</b>
         <small>যেমন: "আজকে শপারজি থেকে ২০ হাজার টাকার ডলার নিলাম সিটি ব্যাংক থেকে"${m.ceo ? ', "রিজুকে স্যালারি দিলাম, মুগ্ধকে ১৮ হাজার টাকা স্যালারি দিলাম"' : ''}</small></div></div>
       <textarea id="vText" rows="3" placeholder="এখানে লেখা আসবে — চাইলে নিজেও লিখতে / ঠিক করতে পারেন"></textarea>
@@ -730,7 +730,7 @@ function voiceEntry(m) {
 const askPassword = () => new Promise((res) => {
   let done = false;
   modal({
-    title: '🔒 স্যালারির জন্য পাসওয়ার্ড', body: '<p class="small muted">স্যালারি দিতে আপনার লগইন পাসওয়ার্ড দিন (৩০ মিনিট খোলা থাকবে)</p><input type="password" id="apw" autocomplete="current-password">',
+    title: 'স্যালারির জন্য পাসওয়ার্ড', body: '<p class="small muted">স্যালারি দিতে আপনার লগইন পাসওয়ার্ড দিন (৩০ মিনিট খোলা থাকবে)</p><input type="password" id="apw" autocomplete="current-password">',
     foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>খুলুন</button>',
     onMount: (root, close) => {
       const go = () => { const v = root.querySelector('#apw').value; if (!v) return; done = true; close(); res(v); };

@@ -81,7 +81,7 @@ async function compose() {
   const teams = S.teams.filter((t) => t.active !== false);
   const picked = new Set();
   modal({
-    title: '📣 নতুন SMS ক্যাম্পেইন', wide: true,
+    title: 'নতুন SMS ক্যাম্পেইন', wide: true,
     body: `<form id="cf" class="cmp">
       <div class="field">উপলক্ষ<div class="occ">${OCCASIONS.map(([n], i) => `<button type="button" class="chip" data-occ="${i}">${esc(n)}</button>`).join('')}</div></div>
       <label class="field">ক্যাম্পেইনের নাম<input name="name" placeholder="যেমন ঈদ শুভেচ্ছা ২০২৭"></label>
@@ -132,7 +132,7 @@ async function compose() {
           if (!n) throw new Error('কাউকে বাছাই করা হয়নি');
           if (!(await confirmBox(`${n} জন ক্লায়েন্টকে SMS পাঠাবেন?`))) return;
           await post('/api/sms/campaigns', { name: f.name.value, message: f.message.value, audience: aud, teamId: m.querySelector('#cTeam').value, clientIds: [...picked] });
-          toast(`📣 ${n} জনকে SMS পাঠানো শুরু হয়েছে`, 'ok'); close(); window.dispatchEvent(new Event('mst:refresh'));
+          toast(`${n} জনকে SMS পাঠানো শুরু হয়েছে`, 'ok'); close(); window.dispatchEvent(new Event('mst:refresh'));
         } catch (err) { errToast(err); }
       });
     },
