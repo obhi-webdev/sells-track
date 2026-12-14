@@ -296,34 +296,37 @@ html[data-ui="classic"] #view:has(.dg-hero, .dg-goals) .period-ct { display: non
 @keyframes cxUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 /* company target: the arc fills from 0, the "should be" mark and the numbers follow */
-.cx-arc { animation: cxDash 1.6s .15s cubic-bezier(.25,.8,.25,1) both; }
-.cx-pace { animation: cxFadeIn .5s 1.4s both; }
+.cx-arc { animation: cxDash 3.2s .3s cubic-bezier(.22,.7,.2,1) both; }
+.cx-pace { transform-box: fill-box; transform-origin: center; animation: cxPop .6s 3.2s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes cxPop { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
+.cx-pace-ring { transform-box: fill-box; transform-origin: center; animation: cxPulse 2.4s 3.8s ease-out infinite; }
+@keyframes cxPulse { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(2.6); } }
 
 /* cards slide up softly one after another */
-.cx-top > *, .cx-kpis > *, .cx-profit, .cx-board, .cx-two > * { animation: cxUp .6s cubic-bezier(.2,.8,.2,1) both; }
+.cx-top > *, .cx-kpis > *, .cx-profit, .cx-board, .cx-two > * { animation: cxUp .9s cubic-bezier(.2,.8,.2,1) both; }
 .cx-top > :nth-child(2) { animation-delay: .08s; }
 .cx-kpis > :nth-child(1) { animation-delay: .12s; } .cx-kpis > :nth-child(2) { animation-delay: .18s; } .cx-kpis > :nth-child(3) { animation-delay: .24s; } .cx-kpis > :nth-child(4) { animation-delay: .3s; }
 
 /* "মোট সেলস": starts empty, the orange rises like water with a wave on top */
-.cx-kpi.hot { position: relative; isolation: isolate; background: var(--surface) !important; border: 1px solid var(--border) !important; animation: cxUp .6s .12s cubic-bezier(.2,.8,.2,1) both, cxInk .5s 1.25s both; }
-.cx-kpi.hot .cx-fill { position: absolute; inset: 0; z-index: -1; background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 76%, #7A1A00)); transform: translateY(102%); animation: cxRise 1.7s .35s cubic-bezier(.45,.05,.25,1) forwards; }
-.cx-wave { position: absolute; left: 0; top: -13px; width: 200%; height: 14px; fill: var(--accent); animation: cxWave 1.1s linear infinite, cxWaveOut .5s 1.9s forwards; }
+.cx-kpi.hot { position: relative; isolation: isolate; background: var(--surface) !important; border: 1px solid var(--border) !important; animation: cxUp .9s .12s cubic-bezier(.2,.8,.2,1) both, cxInk 1s 3.3s both; }
+.cx-kpi.hot .cx-fill { position: absolute; inset: 0; z-index: -1; background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 76%, #7A1A00)); transform: translateY(102%); animation: cxRise 4s .6s cubic-bezier(.42,0,.3,1) forwards; }
+.cx-wave { position: absolute; left: 0; top: -13px; width: 200%; height: 14px; fill: var(--accent); animation: cxWave 1.8s linear infinite, cxWaveOut .9s 4.5s forwards; }
 .cx-kpi.hot .cx-ki { background: #fff; color: var(--accent); }
 .cx-kpi.hot .cx-kf { color: inherit; opacity: .82; }
 .cx-kpi.hot .cx-kl { color: inherit; border-color: color-mix(in srgb, currentColor 22%, transparent); }
 
 /* charts grow up from the bottom; lines draw themselves */
-.cx-chart svg rect[rx] { transform-box: fill-box; transform-origin: 50% 100%; animation: cxGrowY .9s cubic-bezier(.2,.8,.2,1) both; }
-.cx-chart svg rect[rx]:nth-of-type(1){animation-delay:0.125s}.cx-chart svg rect[rx]:nth-of-type(2){animation-delay:0.150s}.cx-chart svg rect[rx]:nth-of-type(3){animation-delay:0.175s}.cx-chart svg rect[rx]:nth-of-type(4){animation-delay:0.200s}.cx-chart svg rect[rx]:nth-of-type(5){animation-delay:0.225s}.cx-chart svg rect[rx]:nth-of-type(6){animation-delay:0.250s}.cx-chart svg rect[rx]:nth-of-type(7){animation-delay:0.275s}.cx-chart svg rect[rx]:nth-of-type(8){animation-delay:0.300s}.cx-chart svg rect[rx]:nth-of-type(9){animation-delay:0.325s}.cx-chart svg rect[rx]:nth-of-type(10){animation-delay:0.350s}.cx-chart svg rect[rx]:nth-of-type(11){animation-delay:0.375s}.cx-chart svg rect[rx]:nth-of-type(12){animation-delay:0.400s}.cx-chart svg rect[rx]:nth-of-type(13){animation-delay:0.425s}.cx-chart svg rect[rx]:nth-of-type(14){animation-delay:0.450s}.cx-chart svg rect[rx]:nth-of-type(15){animation-delay:0.475s}.cx-chart svg rect[rx]:nth-of-type(16){animation-delay:0.500s}.cx-chart svg rect[rx]:nth-of-type(17){animation-delay:0.525s}.cx-chart svg rect[rx]:nth-of-type(18){animation-delay:0.550s}.cx-chart svg rect[rx]:nth-of-type(19){animation-delay:0.575s}.cx-chart svg rect[rx]:nth-of-type(20){animation-delay:0.600s}.cx-chart svg rect[rx]:nth-of-type(21){animation-delay:0.625s}.cx-chart svg rect[rx]:nth-of-type(22){animation-delay:0.650s}.cx-chart svg rect[rx]:nth-of-type(23){animation-delay:0.675s}.cx-chart svg rect[rx]:nth-of-type(24){animation-delay:0.700s}.cx-chart svg rect[rx]:nth-of-type(25){animation-delay:0.725s}.cx-chart svg rect[rx]:nth-of-type(26){animation-delay:0.750s}.cx-chart svg rect[rx]:nth-of-type(27){animation-delay:0.775s}.cx-chart svg rect[rx]:nth-of-type(28){animation-delay:0.800s}.cx-chart svg rect[rx]:nth-of-type(29){animation-delay:0.825s}.cx-chart svg rect[rx]:nth-of-type(30){animation-delay:0.850s}.cx-chart svg rect[rx]:nth-of-type(31){animation-delay:0.875s}.cx-chart svg rect[rx]:nth-of-type(32){animation-delay:0.900s}.cx-chart svg rect[rx]:nth-of-type(33){animation-delay:0.925s}.cx-chart svg rect[rx]:nth-of-type(34){animation-delay:0.950s}.cx-chart svg rect[rx]:nth-of-type(35){animation-delay:0.975s}.cx-chart svg rect[rx]:nth-of-type(36){animation-delay:1.000s}.cx-chart svg rect[rx]:nth-of-type(37){animation-delay:1.025s}.cx-chart svg rect[rx]:nth-of-type(38){animation-delay:1.050s}.cx-chart svg rect[rx]:nth-of-type(39){animation-delay:1.075s}.cx-chart svg rect[rx]:nth-of-type(40){animation-delay:1.100s}
-.cx-chart svg path[fill="none"][stroke]:not([stroke-dasharray]) { stroke-dasharray: 4000; stroke-dashoffset: 4000; animation: cxDraw 1.8s .15s cubic-bezier(.4,0,.2,1) forwards; }
-.cx-chart svg path[opacity] { transform-box: fill-box; transform-origin: 50% 100%; animation: cxGrowY 1.2s .2s cubic-bezier(.2,.8,.2,1) both; }
-.cx-chart svg circle { animation: cxFadeIn .4s 1.5s both; }
+.cx-chart svg rect[rx] { transform-box: fill-box; transform-origin: 50% 100%; animation: cxGrowY 1.8s cubic-bezier(.2,.8,.2,1) both; }
+.cx-chart svg rect[rx]:nth-of-type(1){animation-delay:0.26s}.cx-chart svg rect[rx]:nth-of-type(2){animation-delay:0.32s}.cx-chart svg rect[rx]:nth-of-type(3){animation-delay:0.38s}.cx-chart svg rect[rx]:nth-of-type(4){animation-delay:0.44s}.cx-chart svg rect[rx]:nth-of-type(5){animation-delay:0.50s}.cx-chart svg rect[rx]:nth-of-type(6){animation-delay:0.56s}.cx-chart svg rect[rx]:nth-of-type(7){animation-delay:0.62s}.cx-chart svg rect[rx]:nth-of-type(8){animation-delay:0.68s}.cx-chart svg rect[rx]:nth-of-type(9){animation-delay:0.74s}.cx-chart svg rect[rx]:nth-of-type(10){animation-delay:0.80s}.cx-chart svg rect[rx]:nth-of-type(11){animation-delay:0.86s}.cx-chart svg rect[rx]:nth-of-type(12){animation-delay:0.92s}.cx-chart svg rect[rx]:nth-of-type(13){animation-delay:0.98s}.cx-chart svg rect[rx]:nth-of-type(14){animation-delay:1.04s}.cx-chart svg rect[rx]:nth-of-type(15){animation-delay:1.10s}.cx-chart svg rect[rx]:nth-of-type(16){animation-delay:1.16s}.cx-chart svg rect[rx]:nth-of-type(17){animation-delay:1.22s}.cx-chart svg rect[rx]:nth-of-type(18){animation-delay:1.28s}.cx-chart svg rect[rx]:nth-of-type(19){animation-delay:1.34s}.cx-chart svg rect[rx]:nth-of-type(20){animation-delay:1.40s}.cx-chart svg rect[rx]:nth-of-type(21){animation-delay:1.46s}.cx-chart svg rect[rx]:nth-of-type(22){animation-delay:1.52s}.cx-chart svg rect[rx]:nth-of-type(23){animation-delay:1.58s}.cx-chart svg rect[rx]:nth-of-type(24){animation-delay:1.64s}.cx-chart svg rect[rx]:nth-of-type(25){animation-delay:1.70s}.cx-chart svg rect[rx]:nth-of-type(26){animation-delay:1.76s}.cx-chart svg rect[rx]:nth-of-type(27){animation-delay:1.82s}.cx-chart svg rect[rx]:nth-of-type(28){animation-delay:1.88s}.cx-chart svg rect[rx]:nth-of-type(29){animation-delay:1.94s}.cx-chart svg rect[rx]:nth-of-type(30){animation-delay:2.00s}.cx-chart svg rect[rx]:nth-of-type(31){animation-delay:2.06s}.cx-chart svg rect[rx]:nth-of-type(32){animation-delay:2.12s}.cx-chart svg rect[rx]:nth-of-type(33){animation-delay:2.18s}.cx-chart svg rect[rx]:nth-of-type(34){animation-delay:2.24s}.cx-chart svg rect[rx]:nth-of-type(35){animation-delay:2.30s}.cx-chart svg rect[rx]:nth-of-type(36){animation-delay:2.36s}.cx-chart svg rect[rx]:nth-of-type(37){animation-delay:2.42s}.cx-chart svg rect[rx]:nth-of-type(38){animation-delay:2.48s}.cx-chart svg rect[rx]:nth-of-type(39){animation-delay:2.54s}.cx-chart svg rect[rx]:nth-of-type(40){animation-delay:2.60s}
+.cx-chart svg path[fill="none"][stroke]:not([stroke-dasharray]) { stroke-dasharray: 4000; stroke-dashoffset: 4000; animation: cxDraw 3.6s .3s cubic-bezier(.4,0,.2,1) forwards; }
+.cx-chart svg path[opacity] { transform-box: fill-box; transform-origin: 50% 100%; animation: cxGrowY 2.6s .4s cubic-bezier(.2,.8,.2,1) both; }
+.cx-chart svg circle { animation: cxFadeIn .6s 3.2s both; }
 
 /* service rings fill round */
-.cx-rg { animation: cxDash 1.5s cubic-bezier(.25,.8,.25,1) both; }
+.cx-rg { animation: cxDash 3s cubic-bezier(.22,.7,.2,1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cx-arc, .cx-pace, .cx-rg, .cx-top > *, .cx-kpis > *, .cx-profit, .cx-board, .cx-two > *, .cx-chart svg *, .cx-kpi.hot, .cx-wave { animation: none !important; }
+  .cx-arc, .cx-pace, .cx-pace-ring, .cx-rg, .cx-top > *, .cx-kpis > *, .cx-profit, .cx-board, .cx-two > *, .cx-chart svg *, .cx-kpi.hot, .cx-wave { animation: none !important; }
   .cx-kpi.hot .cx-fill { animation: none; transform: none; } .cx-kpi.hot { color: #fff; } .cx-wave { display: none; }
 }
 
@@ -342,7 +345,7 @@ html[data-ui="classic"] #view:has(.dg-hero, .dg-goals) .period-ct { display: non
 .cx-logo { max-width: 120px; max-height: 44px; object-fit: contain; pointer-events: none; }
 .cx-tagline { font-size: .9em; font-weight: 600; margin-top: 2px; }
 /* vendor dollars (CEO) */
-.cx-vendor { margin-bottom: 16px; animation: cxUp .6s cubic-bezier(.2,.8,.2,1) both; }
+.cx-vendor { margin-bottom: 16px; animation: cxUp .9s cubic-bezier(.2,.8,.2,1) both; }
 .cx-vt { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
 .cx-vr { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--border); font-size: .9em; align-items: center; }
 .cx-vr:first-child { border-top: 0; }
@@ -352,3 +355,5 @@ html[data-ui="classic"] #view:has(.dg-hero, .dg-goals) .period-ct { display: non
 .cx-vbud { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: .88em; }
 .cx-vbud > span:first-child { color: var(--muted); white-space: nowrap; } .cx-vbud .cx-tb { flex: 1; height: 8px; }
 @media screen and (max-width: 860px) { .cx-vr { grid-template-columns: 1.4fr 1fr 1fr; } .cx-vr > :nth-child(4) { display: none; } }
+.cx-gn { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.cx-gdot { width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--text); background: var(--surface); box-sizing: border-box; flex: none; }

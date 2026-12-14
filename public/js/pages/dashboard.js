@@ -485,8 +485,8 @@ function countUp(root) {
     const money = el.dataset.tk != null; const end = Number(money ? el.dataset.tk : el.dataset.count) || 0;
     const fmt = (v) => (money ? tk(Math.round(v)) : `${Math.round(v)}${el.dataset.suffix || ''}`);
     if (calm || !end || !S.showMoney && el.querySelector('.masked')) return;
-    const t0 = performance.now(); const dur = 1300;
-    const step = (t) => { const k = Math.min(1, (t - t0) / dur); el.textContent = fmt(end * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    const t0 = performance.now() + 300; const dur = 3000;
+    const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); el.textContent = fmt(end * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
     el.textContent = fmt(0); requestAnimationFrame(step);
   });
 }
@@ -508,7 +508,7 @@ function cxGauge(c) {
   const p = Math.max(0, Math.min(100, c.pct || 0));
   const live = c.elapsed < c.days; const exp = live ? Math.round((c.elapsed / c.days) * 100) : 100;
   const a = Math.PI * (1 - exp / 100); const mk = (r) => `${(100 + r * Math.cos(a)).toFixed(1)},${(100 - r * Math.sin(a)).toFixed(1)}`;
-  return `<svg width="200" height="112" viewBox="0 0 200 112" aria-hidden="true"><path d="M22 100 A78 78 0 0 1 178 100" fill="none" stroke="var(--border)" stroke-width="16" stroke-linecap="round"/><path class="cx-arc" d="M22 100 A78 78 0 0 1 178 100" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round" style="--L:${((p / 100) * ARC).toFixed(1)}" stroke-dasharray="${((p / 100) * ARC).toFixed(1)} 999"/>${live ? `<path class="cx-pace" d="M${mk(66)} L${mk(92)}" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>` : ''}</svg>`;
+  return `<svg width="200" height="112" viewBox="0 0 200 112" aria-hidden="true"><path d="M22 100 A78 78 0 0 1 178 100" fill="none" stroke="var(--border)" stroke-width="16" stroke-linecap="round"/><path class="cx-arc" d="M22 100 A78 78 0 0 1 178 100" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round" style="--L:${((p / 100) * ARC).toFixed(1)}" stroke-dasharray="${((p / 100) * ARC).toFixed(1)} 999"/>${live ? `<circle class="cx-pace-ring" cx="${mk(78).split(',')[0]}" cy="${mk(78).split(',')[1]}" r="7" fill="none" stroke="var(--text)" stroke-width="1.5"/><circle class="cx-pace" cx="${mk(78).split(',')[0]}" cy="${mk(78).split(',')[1]}" r="6" fill="var(--surface)" stroke="var(--text)" stroke-width="3"/>` : ''}</svg>`;
 }
 function cxTarget(c) {
   if (!c || !(c.target > 0)) {
@@ -523,7 +523,7 @@ function cxTarget(c) {
     <div class="cx-th"><h2>কোম্পানির টার্গেট</h2><span class="cx-tag ${tag[0]}">${tag[1]}</span>${isCeo() ? `<button class="btn sm icon" data-act="companyTarget" title="টার্গেট বদলান">${icon('edit')}</button>` : ''}</div>
     <div class="cx-gauge">${cxGauge(c)}<div class="cx-gv"><b class="num" data-count="${Math.round(p)}" data-suffix="%">${pct(p)}</b><span>পূরণ</span></div></div>
     <div class="cx-gt"><b class="num" data-tk="${c.achieved}">${tk(c.achieved)}</b> <span>/ <span class="num">${tk(c.target)}</span></span></div>
-    ${live ? `<div class="cx-gn">কালো দাগ = আজ পর্যন্ত যতটা হওয়ার কথা (${pct(exp)})</div>` : ''}
+    ${live ? `<div class="cx-gn"><i class="cx-gdot"></i>আজ পর্যন্ত লাগার কথা ${pct(exp)}</div>` : ''}
     <div class="cx-gs"><div><span>বাকি</span><b class="num">${tk(Math.max(0, c.left))}</b></div><div class="hot"><span>${live ? 'প্রতিদিন লাগবে' : 'মাস শেষ'}</span><b class="num">${live ? tk(perDay) : pct(p)}</b></div></div>
   </div>`;
 }
