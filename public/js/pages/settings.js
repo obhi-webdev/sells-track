@@ -1,3 +1,4 @@
+import { uiMode, setUi } from '../dyn.js';
 import { S, get, post, put, esc, icon, mount, toast, errToast, withBusy, formData, isCeo, monthName, confirmBox } from '../ui.js';
 import { setLang, getLang } from '../i18n.js';
 
@@ -34,6 +35,7 @@ export function applyPrefs(p = {}) {
   de.dataset.font = p.font || 'md';
   de.dataset.sidebar = 'full';
   de.dataset.bg = p.bg || 'soft';
+  de.dataset.ui = uiMode(p);
   const a = /^#[0-9a-fA-F]{6}$/.test(p.accent || '') ? p.accent : '#FF5C00';
   const a2 = /^#[0-9a-fA-F]{6}$/.test(p.accent2 || '') ? p.accent2 : shade(a, -0.25);
   de.style.setProperty('--accent2', a2);
@@ -61,6 +63,7 @@ export async function settingsPage(el) {
     <div class="card stack span2 appearance"><div class="row between"><h2>${icon('layout', 'ico')} চেহারা ও ভাষা</h2><span class="small muted">পরিবর্তন সাথে সাথে দেখা যায় — পছন্দ হলে সেভ করুন</span></div>
       <div class="grid g2">
         <div class="stack">
+          <div><div class="small muted lbl">ডিজাইন</div><div class="seg" data-uiseg>${[['classic', 'ক্লাসিক — আগেরটা'], ['dynamic', 'ডাইনামিক — নতুন']].map(([v, l]) => `<button type="button" data-v="${v}" class="${uiMode() === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
           <div><div class="small muted lbl">ভাষা</div><div class="seg" data-lang>${[['bn', 'বাংলা'], ['en', 'English']].map(([v, l]) => `<button type="button" data-v="${v}" class="${getLang() === v ? 'on' : ''}" data-noi18n>${l}</button>`).join('')}</div></div>
           <div><div class="small muted lbl">মোড</div>${seg('theme', [['light', '☀️ লাইট'], ['dark', '🌙 ডার্ক'], ['auto', 'অটো']])}</div>
           <div><div class="small muted lbl">ব্যাকগ্রাউন্ড</div>${seg('bg', [['plain', 'সাধারণ'], ['soft', 'হালকা গ্রেডিয়েন্ট'], ['mesh', 'রঙিন মেশ']])}</div>
@@ -92,6 +95,11 @@ export async function settingsPage(el) {
       <form id="co" class="form-grid" style="margin-top:10px">${[['name', 'নাম'], ['tagline', 'ট্যাগলাইন'], ['address', 'ঠিকানা'], ['phone', 'ফোন'], ['email', 'ইমেইল'], ['site', 'ওয়েবসাইট']].map(([k, l]) => `<label class="field">${l}<input name="${k}" value="${esc(c[k] || '')}"></label>`).join('')}</form>
       <label class="field full" style="margin-top:12px">ইনভয়েসের শর্তাবলি <span class="hint">প্রতি লাইনে একটা শর্ত · **লেখা** দিলে বোল্ড হবে</span><textarea id="invTerms" rows="9">${esc(st.invoiceTerms || '')}</textarea></label>
       <button class="btn primary" data-act="saveCo" style="margin-top:12px">সেভ</button></div>
+    ${ceo ? `<div class="card span2 stack" id="uiDefCard"><h2>${icon('layout', 'ico')} সবার ডিজাইন — ক্লাসিক না ডাইনামিক</h2>
+      <p class="small muted">ক্লাসিক = আগের ডিজাইন, ডাইনামিক = নতুন ডিজাইন। যারা নিজে কিছু বাছেননি তারা এখানের ডিজাইন পাবেন। প্রত্যেকে নিজের সেটিংস থেকে বা উপরের বাটন থেকে যেকোনো সময় বদলাতে পারবেন — কোনো ডেটা বদলায় না।</p>
+      <div class="row"><span class="small muted">ডিফল্ট</span><div class="seg" data-udef>${[['classic', 'ক্লাসিক (আগের)'], ['dynamic', 'ডাইনামিক (নতুন)']].map(([v, l]) => `<button type="button" data-v="${v}" class="${(S.settings.uiDefault || 'classic') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <label class="row small"><input type="checkbox" id="uiAsk" style="width:auto" ${S.settings.uiAsk ? 'checked' : ''}> লগইনের পর সবাইকে একবার জিজ্ঞেস করুন: "ক্লাসিকে থাকবেন নাকি ডাইনামিক ট্রাই করবেন?"</label>
+      <div><button class="btn primary" data-act-ui>সেভ</button></div></div>` : ''}
     ${ceo ? `<div class="card span2" id="ntCard"><h2>${icon('send', 'ico')} টিমকে SMS নোটিফিকেশন</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
     ${ceo ? `<div class="card span2" id="dsCard"><h2>${icon('clock', 'ico')} প্রতিদিনের সারাংশ SMS</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
     ${ceo ? `<div class="card span2" id="aiCard"><h2>${icon('spark', 'ico')} AI (Gemini)</h2><div class="small muted">লোড হচ্ছে…</div></div>` : ''}
@@ -125,6 +133,15 @@ export async function settingsPage(el) {
       const g = bt.closest('[data-seg]'); g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === bt));
       cur[g.dataset.seg] = bt.dataset.v; applyPrefs({ ...cur, grad: cur.grad !== '0' });
     }));
+    root.querySelectorAll('[data-uiseg] button').forEach((bt) => bt.addEventListener('click', () => { if (bt.classList.contains('on')) return; setUi(bt.dataset.v); }));
+    const ud = root.querySelector('#uiDefCard');
+    if (ud) {
+      ud.querySelectorAll('[data-udef] button').forEach((bt) => bt.addEventListener('click', () => { ud.querySelectorAll('[data-udef] button').forEach((x) => x.classList.toggle('on', x === bt)); }));
+      ud.querySelector('[data-act-ui]').addEventListener('click', async () => {
+        const uiDefault = ud.querySelector('[data-udef] .on').dataset.v; const uiAsk = ud.querySelector('#uiAsk').checked;
+        try { await put('/api/settings', { uiDefault, uiAsk }); Object.assign(S.settings, { uiDefault, uiAsk }); toast('সেভ হয়েছে — যারা নিজে কিছু বাছেননি তারা এই ডিজাইন পাবেন', 'ok', 5000); } catch (e) { errToast(e); }
+      });
+    }
     root.querySelectorAll('[data-lang] button').forEach((bt) => bt.addEventListener('click', () => {
       root.querySelectorAll('[data-lang] button').forEach((x) => x.classList.toggle('on', x === bt));
       setLang(bt.dataset.v);

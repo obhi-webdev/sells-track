@@ -21,6 +21,7 @@ import { awardsPage } from './pages/awards.js';
 import { retentionPage } from './pages/retention.js';
 import { mountOfferWidget, showOfferPopup, startOfferWatcher, markNav, flushCeleb } from './offers.js';
 import { startLiveFeed, stopLiveFeed } from './live-feed.js';
+import { setUi, isDyn, uiSwitchBtn, maybeAskUi } from './dyn.js';
 
 const ROUTES = {
   '': { page: dashboardPage, title: 'ড্যাশবোর্ড' },
@@ -167,7 +168,7 @@ function shell() {
       <div class="brand"><img class="brand-logo" src="/img/logo-icon.webp" alt=""><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
       <div class="lb-slot" id="lbSide"></div>
       <nav class="nav">${nav}</nav>
-      <div class="sidebar-foot nav"><a href="#" data-act="myPw">${icon('key')}<span class="lbl">পাসওয়ার্ড বদলান</span></a><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
+      <div class="sidebar-foot nav"><a href="#" data-act="uiSwitch">${icon('layout')}<span class="lbl">${isDyn() ? 'আগের ডিজাইনে ফিরুন' : 'নতুন ডিজাইন ট্রাই করুন'}</span></a><a href="#" data-act="myPw">${icon('key')}<span class="lbl">পাসওয়ার্ড বদলান</span></a><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
     </aside>
     <div class="main">
       <header class="topbar no-print">
@@ -176,6 +177,7 @@ function shell() {
         <input type="month" id="monthPick" value="${S.month}" title="মাস" style="width:auto;height:36px">
         ${isStaff() ? `<select id="teamPick" class="hide-m" style="width:auto;height:36px">${teamOptions(S.team)}</select>` : ''}
         ${r !== 'accounts' ? `<button class="btn primary hide-m" data-act="newSale">${icon('plus')} নতুন সেল</button>` : ''}
+        ${uiSwitchBtn()}
         <div class="rel"><button class="btn icon" data-act="alerts" aria-label="নোটিফিকেশন">${icon('bell')}</button><span class="badge hide" id="alertBadge" style="position:absolute;top:-6px;right:-6px"></span><div class="menu hide" id="alertMenu"></div></div>
       </header>
       <main class="content" id="view"></main>
@@ -187,6 +189,7 @@ function shell() {
   // binding again stacked a second listener, so the bell opened and closed on one tap and "নতুন সেল" opened twice.
   if (!root._shellBound) { root._shellBound = true; bind(root, {
     myPw: () => changePwModal(),
+    uiSwitch: () => setUi(isDyn() ? 'classic' : 'dynamic'),
     logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
     newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
@@ -326,7 +329,7 @@ export async function render() {
   }
   loadAlerts();
   mountLeaderboard(document.getElementById('lbSide'));
-  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb(); startLiveFeed();
+  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb(); startLiveFeed(); maybeAskUi();
 }
 
 // New page → close any open pop-up (it would otherwise float over the next page)
@@ -334,6 +337,8 @@ window.addEventListener('hashchange', () => { document.querySelectorAll('.overla
 // New notifications show up without a reload (every 60s while the tab is open and visible).
 setInterval(() => { if (S.user && !document.hidden && document.getElementById('alertBadge')) loadAlerts(); }, 60000);
 window.addEventListener('mst:refresh', () => { refreshLeaderboard(); render(); });
+// Design switched (classic ⇄ dynamic) → rebuild the shell so the sidebar/top bar redraw too
+window.addEventListener('mst:shell', () => { shellMounted = false; render(); });
 // An offer was created / ended / edited → refresh the "live offer" flag, then redraw
 window.addEventListener('mst:offers', async () => {
   try { const c = await get('/api/offers/current'); S.liveOffer = c ? { _id: c._id, title: c.title, endAt: c.endAt, startAt: c.startAt, poster: c.poster } : null; } catch { /* ignore */ }
