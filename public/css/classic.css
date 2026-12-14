@@ -406,3 +406,19 @@ html[data-ui="classic"] .modal .lb-hist b.now { background: var(--accent); color
 html[data-ui="classic"] .modal .lb-empty { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { html[data-ui="classic"] .modal .lb * { animation: none !important; } }
 @keyframes cxGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ================= Classic v60: compact header bar ================= */
+.cx-bar { gap: 12px; margin: 2px 0 16px; }
+.cx-bt { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-right: auto; }
+.cx-bt h1 { margin: 0; font-size: 1.35em; letter-spacing: -.01em; }
+.cx-bt span { font-size: .85em; color: var(--muted); }
+.cx-bar .cx-custom { width: 100%; justify-content: flex-end; }
+@media screen and (max-width: 860px) { .cx-bar .cx-seg { order: 3; width: 100%; } }
+/* Every page: title and subtitle on one line, less space above the content (all roles, both looks). */
+html .content, html[data-ui] .content { padding-top: 16px; }
+html .page-head, html[data-ui] .page-head { align-items: center; margin-bottom: 14px; }
+html .page-head > div:first-child, html[data-ui] .page-head > div:first-child { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; min-width: 0; }
+html .page-head h1, html[data-ui] .page-head h1 { font-size: 1.35em; margin: 0; }
+html .page-head p, html[data-ui] .page-head p { margin: 0; font-size: .85em; }
+html[data-ui="classic"] .cx-bar { margin-top: 0; }
+@media screen and (max-width: 860px) { html .content, html[data-ui] .content { padding-top: 12px; } html .page-head h1, html[data-ui] .page-head h1 { font-size: 1.2em; } }
