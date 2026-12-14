@@ -1961,3 +1961,15 @@ html[data-bgimg] .topbar { background: color-mix(in srgb, var(--surface) 80%, tr
 .ca-agent .ca-t td, .ca-agent .ca-t th { white-space: nowrap; }
 .ca-agent .ca-foot .ico { width: 12px; height: 12px; }
 @media (max-width: 640px) { .ca-hero { flex-wrap: wrap; } .ca-tools { width: 100%; justify-content: flex-start; } }
+
+/* ===== Expenses v61: bulk select, salary-from-expenses, vendor import ===== */
+.xbulk { position: sticky; top: 64px; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border-radius: 14px; background: var(--text); color: var(--surface); box-shadow: 0 12px 30px -14px rgba(0,0,0,.45); animation: rise .25s var(--ease) both; }
+.xbulk[hidden] { display: none; }
+.xbulk .btn { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--surface) 30%, transparent); }
+.xbulk .btn.danger { background: #DC2626; border-color: #DC2626; color: #fff; }
+.xck { width: 34px; text-align: center; } .xck input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+tr.xpicked td { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.xsfe td { vertical-align: middle; } .xsfe select, .xsfe input[type=month] { min-width: 120px; }
+#viDate { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); gap: 8px; align-items: center; }
+#viDate[hidden] { display: none; }
+@media (max-width: 760px) { .xck { width: auto; text-align: left; } .t.cards td.xck { display: block; } }

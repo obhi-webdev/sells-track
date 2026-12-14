@@ -62,12 +62,12 @@ function navFor() {
   ];
   if (r === 'accounts') return [
     ['', [L('', 'home', 'ওভারভিউ'), L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'খরচ', 'expense')]],
+    ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট', 'expense')]],
     ['', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
     ['', [L('', 'home', 'ড্যাশবোর্ড'), L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম')]],
-    ['টিম', [L('expense', 'receipt', 'খরচ জমা'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
+    ['টিম', [L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
   ];
 }
 
