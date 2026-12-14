@@ -167,7 +167,7 @@ function shell() {
       <div class="brand"><img class="brand-logo" src="/img/logo-icon.webp" alt=""><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
       <div class="lb-slot" id="lbSide"></div>
       <nav class="nav">${nav}</nav>
-      <div class="sidebar-foot nav"><a href="#" data-act="myPw">${icon('key')}<span class="lbl">পাসওয়ার্ড বদলান</span></a><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
+      <div class="sidebar-foot nav"><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
     </aside>
     <div class="main">
       <header class="topbar no-print">

@@ -1,6 +1,7 @@
+import { dynCompanyHero, dynTeamGoals } from '../look.js';
 import { moneyInShell, wireMoneyIn } from '../money-in.js';
 import { S, get, put, post, qs, modal, toast, errToast, withBusy, formData, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND } from '../ui.js';
-import { lineChart, barChart, hbars, donut, legend, color } from '../charts.js';
+import { lineChart, barChart, hbars, donut, legend, color, wireCharts } from '../charts.js';
 import { openSaleDrawer } from './sales.js';
 import { applyPrefs } from './settings.js';
 
@@ -293,6 +294,42 @@ export async function dashboardPage(el) {
 }
 
 const wantBars = () => document.documentElement.dataset.chart === 'bars'; // Settings → Appearance → chart style
+
+// Sales trend: by day (last 30 days), by week (last 12 weeks) or by month (12 months). Day is the default —
+// with only a few months of data the monthly view is mostly empty.
+const TR_KEY = 'mst.trendBy';
+const trendBy = () => { try { return localStorage.getItem(TR_KEY) || 'day'; } catch { return 'day'; } };
+const trendSeg = () => `<div class="seg sm" data-trseg>${[['day', 'দিন'], ['week', 'সপ্তাহ'], ['month', 'মাস']].map(([v, l]) => `<button type="button" data-v="${v}" class="${trendBy() === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function monthTrend(d, series) {
+  return (wantBars() ? barChart({ items: d.trend.map((t) => ({ label: monthShort(t.month), value: t.net, color: 'var(--accent)' })) }) : lineChart({ labels: d.trend.map((t) => monthShort(t.month)), series }))
+    + legend([{ name: '১২ মাস — মাসিক সেলস', color: 'var(--accent)' }]);
+}
+const MSB = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রি', 'মে', 'জুন', 'জুলা', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+const shortDate = (iso) => `${Number(iso.slice(8, 10))} ${MSB[Number(iso.slice(5, 7)) - 1]}`;
+async function drawTrend(root, d, series) {
+  const box = root.querySelector('[data-trbody]'); if (!box) return;
+  const by = trendBy();
+  root.querySelectorAll('[data-trseg] button').forEach((b) => b.classList.toggle('on', b.dataset.v === by));
+  if (by === 'month') { box.innerHTML = monthTrend(d, series); wireCharts(box); return; }
+  box.style.opacity = '.5';
+  try {
+    const q = new URLSearchParams({ by, month: S.month }); if (S.team) q.set('teamId', S.team);
+    const r = await get('/api/trend?' + q);
+    const labels = r.list.map((x) => (by === 'week' ? `${shortDate(x.from)}–${shortDate(x.to)}` : shortDate(x.from)));
+    const vals = r.list.map((x) => x.net);
+    const total = vals.reduce((a, v) => a + v, 0);
+    const chart = wantBars() || by === 'week'
+      ? barChart({ items: r.list.map((x) => ({ label: by === 'week' ? shortDate(x.from) : String(Number(x.from.slice(8, 10))), value: x.net, color: 'var(--accent)' })) })
+      : lineChart({ labels, series: [{ name: 'সেলস', values: vals, color: 'var(--accent)', area: true }], every: 5 });
+    box.innerHTML = chart + legend([{ name: `${by === 'week' ? 'শেষ ১২ সপ্তাহ — সাপ্তাহিক' : 'শেষ ৩০ দিন — প্রতিদিনের'} সেলস · মোট ${tk(total)}`, color: 'var(--accent)' }]);
+  } catch (e) { box.innerHTML = monthTrend(d, series); }
+  wireCharts(box);
+  box.style.opacity = '';
+}
+function wireTrend(root, d, series) {
+  root.querySelectorAll('[data-trseg] button').forEach((b) => b.addEventListener('click', () => { try { localStorage.setItem(TR_KEY, b.dataset.v); } catch {} drawTrend(root, d, series); }));
+  drawTrend(root, d, series);
+}
 function trendBlock(d, days) {
   const s = d.stats;
   if (wantBars()) { // day-by-day sales as bars (the line shows the running total)
@@ -346,6 +383,7 @@ async function teamDashboard(el, d) {
     <div class="page-head"><div><h1>${esc(team.name || '')}${isCeo() ? '' : ''}</h1><p>${monthName(S.month)} — এক নজরে আপনার টিম</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button></div></div>
     ${periodShell(d.company)}
+    ${dynTeamGoals(d, team)}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)}</div>` : ''}
     ${sections([
       { id: 'kpi1', html: `<div class="grid g4">
@@ -392,7 +430,7 @@ async function agencyDashboard(el, d) {
         <td class="num" data-l="বাজেট বার্ন">${t.budget.usd ? `${usd(t.budget.burned)} / ${usd(t.budget.usd)}` : '—'}</td><td class="num" data-l="খরচ/ক্লায়েন্ট">${t.costPerClient != null ? usd(t.costPerClient) : '—'}</td>
         ${ceo ? `<td class="num" data-l="প্রফিট"><b style="color:var(--good)">${secret(t.profit)}</b></td><td class="num" data-l="মার্জিন">${S.showMoney ? pct(t.margin, 1) : '••'}</td>` : `<td data-l="ব্যান্ড">${bandChip(t.band)}</td>`}</tr>`).join('')}
       </tbody></table></div><div class="small muted" style="margin-top:8px">কোনো টিমে ক্লিক করলে সেই টিমের ড্যাশবোর্ড খুলবে।</div>`, '', 'span2'),
-    trend: widgetShell('trend', '১২ মাসের ট্রেন্ড', (wantBars() ? barChart({ items: d.trend.map((t) => ({ label: monthShort(t.month), value: t.net, color: 'var(--accent)' })) }) : lineChart({ labels: d.trend.map((t) => monthShort(t.month)), series: trendSeries })) + legend(trendSeries.map((x) => ({ name: x.name, color: x.color }))), '', 'span2'),
+    trend: widgetShell('trend', 'সেলসের ট্রেন্ড', `<div data-trbody>${monthTrend(d, trendSeries)}</div>`, '', 'span2', trendSeg()),
     month: widgetShell('month', 'এই মাসের গতি', trendBlock(d, s.daily.length)),
     nvr: widgetShell('nvr', 'নতুন বনাম পুরাতন ক্লায়েন্ট', nvr + legend([{ name: 'নতুন', color: 'var(--accent)' }, { name: 'পুরাতন', color: 'var(--c2)' }])),
     share: widgetShell('share', 'টিম অনুযায়ী সেলস', hbars(teams.filter((t) => t.net > 0).map((t) => ({ label: t.name, value: t.net, color: t.color })))),
@@ -406,6 +444,7 @@ async function agencyDashboard(el, d) {
     <div class="page-head"><div><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><p>${monthName(S.month)} — সব টিম মিলিয়ে</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button>${ceo ? `<a class="btn sm primary" href="#/print">${icon('print')} মাসিক PDF</a>` : ''}</div></div>
     ${periodShell(d.company)}
+    ${dynCompanyHero(d.company, teams)}
     ${checklist.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent)"><h3>শুরু করার আগে ${checklist.length}টা কাজ বাকি</h3><div class="stack" style="margin-top:10px">${checklist.map(([t, l]) => `<a href="${l}" class="row">${icon('checkCircle')} ${esc(t)}</a>`).join('')}</div></div>` : ''}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)} — টার্গেটের ${pct(d.teamOfMonth.pct)}</div>` : ''}
     ${sections([
@@ -433,5 +472,5 @@ async function agencyDashboard(el, d) {
     companyTarget: () => companyTargetModal(d.company),
     pickTeam: (r) => { S.team = r.dataset.id; const tp = document.getElementById('teamPick'); if (tp) tp.value = S.team; window.dispatchEvent(new Event('mst:refresh')); },
     profitSetup: () => openProfitSetup(),
-  }, (root) => { loadPeriod(root, '', d.company); wireMasonry(root); wireMoneyIn(root); });
+  }, (root) => { loadPeriod(root, '', d.company); wireMasonry(root); wireMoneyIn(root); wireTrend(root, d, trendSeries); });
 }

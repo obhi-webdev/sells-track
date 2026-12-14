@@ -1,3 +1,4 @@
+import { uiMode } from '../look.js';
 import { S, get, post, put, esc, icon, mount, toast, errToast, withBusy, formData, isCeo, monthName, confirmBox, uploadImage } from '../ui.js';
 import { setLang, getLang } from '../i18n.js';
 
@@ -46,6 +47,7 @@ let mq;
 export function applyPrefs(p = {}) {
   p = effectivePrefs(p);
   const de = document.documentElement;
+  de.dataset.ui = uiMode(p);
   const bf = BN_FONTS.find((f) => f[0] === p.bnFont) || BN_FONTS[0]; const ef = EN_FONTS.find((f) => f[0] === p.enFont) || EN_FONTS[0];
   loadFont(bf[0]); loadFont(ef[0]);
   de.style.setProperty('--font', `${ef[3]}, ${bf[3]}, system-ui, -apple-system, 'Segoe UI', sans-serif`);
@@ -76,6 +78,7 @@ export function applyPrefs(p = {}) {
 export async function settingsPage(el) {
   const ceo = isCeo();
   const p = { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', density: 'comfortable', font: 'md', preset: 'moas', bnFont: 'noto', enFont: 'inter', chart: 'line', bgImage: '', veil: 85, ...(S.user.prefs || {}) };
+  p.ui = uiMode(p);
   const look = (S.settings && S.settings.look) || {};
   const locked = !ceo && !!look.lock; const canColor = ceo || look.allowColor !== false; const canBg = ceo || look.allowBg !== false;
   p.grad = p.grad === false ? '0' : '1';
@@ -91,7 +94,9 @@ export async function settingsPage(el) {
       ${locked ? '<div class="ap-lockmsg" style="margin-top:12px">CEO সবার জন্য একই চেহারা ঠিক করে দিয়েছেন — আপনি ভাষা আর লেখার সাইজ বদলাতে পারবেন।</div>' : ''}
       <div class="ap" style="margin-top:14px">
         <div class="ap-col">
-          ${locked ? '' : `<div class="ap-sec"><h3>মোড</h3>
+          ${locked ? '' : `<div class="ap-sec"><h3>ডিজাইন</h3><div class="ap-sub">যার যেটা পছন্দ — সেভ করলে সেটাই থাকবে। শুধু চেহারা বদলায়, কোনো হিসাব বা ডেটা না।</div>
+            <div class="ap-grid c2">${[['classic', 'ক্লাসিক', 'নতুন পরিষ্কার চেহারা — কোম্পানি ও টিমের টার্গেট আলাদা কার্ডে', 'layout'], ['dynamic', 'ডাইনামিক', 'আগের চেহারা — বড় কমলা ইনকাম বক্স', 'spark']].map(([v, l, note, ic]) => `<button type="button" class="ap-opt ap-font ${p.ui === v ? 'on' : ''}" data-k="ui" data-v="${v}"><span class="rd"></span><span class="nm"><b>${l}</b><small>${note}</small></span>${icon(ic)}</button>`).join('')}</div></div>
+          <div class="ap-sec"><h3>মোড</h3>
             <div class="ap-grid c3">${[['light', 'লাইট', 'sun'], ['dark', 'ডার্ক', 'moon'], ['auto', 'অটো', 'monitor']].map(([v, l, ic]) => `<button type="button" class="ap-opt ap-mode ${p.theme === v ? 'on' : ''}" data-k="theme" data-v="${v}">${icon(ic)}<span>${l}</span></button>`).join('')}</div></div>
           ${canColor ? `<div class="ap-sec"><h3>থিম</h3><div class="ap-sub">একটায় চাপ দিলেই পুরো সফটওয়্যারে বদলাবে</div>
             <div class="ap-grid c5">${PRESETS.map((t) => `<button type="button" class="ap-opt ap-theme ${p.preset === t.id ? 'on' : ''}" data-theme-id="${t.id}"><span class="tp" style="background:${t.bg}"><i style="background:${t.card};border-right:1px solid ${t.mode === 'dark' ? '#2E2F34' : '#ECECEA'}"></i><b><u style="background:${t.a}"></u><s style="background:${t.card}"></s></b></span><span data-noi18n>${t.name}</span></button>`).join('')}</div>
