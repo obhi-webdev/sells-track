@@ -25,7 +25,7 @@ export function memberForm(m, teamId) {
         try {
           const f = el.querySelector('#mf'); const d = formData(f); delete d.photoFile;
           const file = f.querySelector('[name=photoFile]').files[0];
-          if (file) d.photo = await uploadImage(file);
+          if (file) d.photo = await uploadImage(file, 512);
           if (m) await put('/api/members/' + m._id, d); else await post('/api/members', { ...d, teamId });
           toast('সেভ হয়েছে — CEO পোর্টালে আপডেট চলে গেছে', 'ok'); close(); refresh();
         } catch (err) { errToast(err); }

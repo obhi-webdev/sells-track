@@ -3,7 +3,7 @@
 import { S, get, put, esc, tk, icon, ibox, rankBadge, mount, modal, toast, errToast, withBusy, isCeo, monthName, initials } from '../ui.js';
 
 const val = (x) => (x.unit === 'tk' ? tk(x.value) : `${x.value}টা`);
-const av = (p, size = '') => `<span class="aw-av ${size}" style="--c:${p.color}">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : esc(initials(p.name))}</span>`;
+const av = (p, size = '') => `<span class="aw-av ${size}" style="--c:${p.color}">${p.photo ? `<img src="${esc(p.photo)}" alt="" data-fb="${esc(initials(p.name))}">` : esc(initials(p.name))}</span>`;
 const reward = (A, k) => (A.rewards[k] ? `<span class="aw-reward">${icon('gift', 'ico xs')} পুরস্কার: ${esc(A.rewards[k])}</span>` : '');
 
 function podium(list, kind) {

@@ -120,10 +120,49 @@ async function handleApi(req, res, url) {
   return json(res, 404, { error: 'Not found' });
 }
 
+// small in-memory cache so pictures load instantly after the first view
+const mediaCache = new Map(); let mediaBytes = 0;
+async function serveMedia(res, id) {
+  let hit = mediaCache.get(id);
+  if (!hit) {
+    const b = await db.blobGet(id).catch(() => null);
+    if (!b || !b.data || !/^image\//.test(b.type || '')) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
+    hit = { type: b.type, buf: Buffer.from(b.data, 'base64') };
+    mediaCache.set(id, hit); mediaBytes += hit.buf.length;
+    while (mediaBytes > 40 * 1024 * 1024 && mediaCache.size > 1) { const [k, v] = mediaCache.entries().next().value; mediaCache.delete(k); mediaBytes -= v.buf.length; }
+  }
+  res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': hit.type, 'Content-Length': hit.buf.length, 'Cache-Control': 'private, max-age=31536000, immutable' });
+  res.end(hit.buf);
+}
+
+// One-time: pictures that were saved as files (/uploads/...) move into the database, so they never disappear again
+async function migrateUploads() {
+  const move = async (url) => {
+    const m = /^\/uploads\/([\w.-]+)$/.exec(url || ''); if (!m) return null;
+    const file = path.join(UPLOAD_DIR, m[1]); if (!fs.existsSync(file)) return null;
+    const ext = path.extname(file).toLowerCase(); const type = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    const id = db.newId(); await db.blobPut(id, { type, data: fs.readFileSync(file).toString('base64'), at: new Date().toISOString() });
+    return `/media/${id}`;
+  };
+  let n = 0;
+  for (const [coll, field] of [['members', 'photo'], ['offers', 'poster'], ['users', 'photo']]) {
+    for (const d of db.all(coll, (x) => String(x[field] || '').startsWith('/uploads/'))) { const url = await move(d[field]); if (url) { await db.update(coll, d._id, { [field]: url }); n++; } }
+  }
+  const st = db.get('settings', 'main');
+  if (st && st.company && String(st.company.logo || '').startsWith('/uploads/')) { const url = await move(st.company.logo); if (url) { await db.update('settings', 'main', { company: { ...st.company, logo: url } }); n++; } }
+  if (n) console.log('[media] moved', n, 'picture(s) into the database');
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://local');
   const p = decodeURIComponent(url.pathname);
   if (p.startsWith('/api/')) return handleApi(req, res, url);
+  // pictures kept in the database (survive every redeploy): /media/<id>
+  const mm = /^\/media\/([\w-]{6,40})$/.exec(p);
+  if (mm) {
+    if (!currentUser(req)) return send(res, 401, 'Login required', { 'Content-Type': 'text/plain' });
+    return serveMedia(res, mm[1]);
+  }
   if (p.startsWith('/uploads/')) {
     if (!currentUser(req)) return send(res, 401, 'Login required', { 'Content-Type': 'text/plain' });
     const name = path.basename(p);
@@ -144,6 +183,7 @@ async function start() {
   await seedIfEmpty(DATA_DIR);
   await migrate();
   require('./lib/sms').resume();
+  migrateUploads().catch((e) => console.warn('[media]', e.message));
   server.listen(PORT, () => console.log(`MOAS Sales Track চালু: http://localhost:${PORT}  (database: ${kind})`));
 }
 

@@ -63,7 +63,7 @@ export const STATUS = {
 export const statusChip = (s) => { const [l, c] = STATUS[s] || [s, '']; return `<span class="chip ${c}">${l}</span>`; };
 export const deltaHtml = (d) => (d == null ? '<span class="faint">নতুন</span>' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(0)}%</span>`);
 export const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-export const avatar = (m) => `<span class="avatar">${m && m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(initials(m && m.name))}</span>`;
+export const avatar = (m) => `<span class="avatar" data-ini="${esc(initials(m && m.name))}">${m && m.photo ? `<img src="${esc(m.photo)}" alt="" loading="lazy" data-fb>` : esc(initials(m && m.name))}</span>`;
 export const barHtml = (p, cls = '') => `<div class="bar ${cls || (p >= 100 ? 'good' : p >= 60 ? '' : 'warn')}"><i style="width:${Math.max(0, Math.min(100, p || 0))}%"></i></div>`;
 
 export const isCeo = () => S.user && S.user.role === 'ceo';
@@ -132,10 +132,22 @@ export async function withBusy(btn, fn) {
   if (btn) { btn.disabled = true; btn.dataset.label = btn.innerHTML; btn.innerHTML = 'অপেক্ষা করুন…'; }
   try { return await fn(); } finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label; } }
 }
-export async function uploadImage(file) {
+// Pictures are shrunk on the phone/PC before upload (photos → max 512px, posters → max 1400px, WebP/JPEG)
+export async function uploadImage(file, max = 1400) {
   if (!file) return '';
-  if (file.size > 3 * 1024 * 1024) throw new Error('ছবি ৩MB এর কম হতে হবে');
-  const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|heic)$/i.test(file.name || '')) throw new Error('শুধু ছবি দিন');
+  let dataUrl;
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('ছবিটা খোলা যায়নি — JPG বা PNG দিন')); i.src = URL.createObjectURL(file); });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    dataUrl = c.toDataURL('image/webp', 0.82);
+    if (!dataUrl.startsWith('data:image/webp')) dataUrl = c.toDataURL('image/jpeg', 0.84);
+  } catch (e) {
+    if (file.size > 3 * 1024 * 1024) throw e;
+    dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  }
   const out = await post('/api/upload', { dataUrl });
   return out.url;
 }
@@ -233,3 +245,10 @@ export function mount(el, html, handlers = {}, after) {
   el.innerHTML = html;
   el._bindTo = (root) => { bind(root, handlers); if (after) after(root); };
 }
+
+// A picture that can't load (old deleted file) → show the person's initials instead of a broken image
+document.addEventListener('error', (e) => {
+  const img = e.target; if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-fb')) return;
+  const box = img.parentNode; const ini = (box && box.dataset && box.dataset.ini) || img.dataset.fb || '';
+  img.replaceWith(document.createTextNode(ini));
+}, true);
