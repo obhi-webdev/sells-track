@@ -1,4 +1,3 @@
-import { dynCompanyHero, dynTeamGoals } from '../dyn.js';
 import { moneyInShell, wireMoneyIn } from '../money-in.js';
 import { S, get, put, post, qs, modal, toast, errToast, withBusy, formData, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND } from '../ui.js';
 import { lineChart, barChart, hbars, donut, legend, color } from '../charts.js';
@@ -341,7 +340,6 @@ async function teamDashboard(el, d) {
     <div class="page-head"><div><h1>${esc(team.name || '')}${isCeo() ? '' : ''}</h1><p>${monthName(S.month)} — এক নজরে আপনার টিম</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button></div></div>
     ${periodShell(d.company)}
-    ${dynTeamGoals(d, team)}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)}</div>` : ''}
     ${sections([
       { id: 'kpi1', html: `<div class="grid g4">
@@ -402,7 +400,6 @@ async function agencyDashboard(el, d) {
     <div class="page-head"><div><h1>${ceo ? 'CEO ওভারভিউ' : 'Accounts ওভারভিউ'}</h1><p>${monthName(S.month)} — সব টিম মিলিয়ে</p></div>
       <div class="row"><button class="btn sm" data-act="customize">${icon('layout')} সাজান</button><button class="btn sm ghost" data-act="wReset">রিসেট</button>${ceo ? `<a class="btn sm primary" href="#/print">${icon('print')} মাসিক PDF</a>` : ''}</div></div>
     ${periodShell(d.company)}
-    ${dynCompanyHero(d.company, teams)}
     ${checklist.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent)"><h3>শুরু করার আগে ${checklist.length}টা কাজ বাকি</h3><div class="stack" style="margin-top:10px">${checklist.map(([t, l]) => `<a href="${l}" class="row">${icon('checkCircle')} ${esc(t)}</a>`).join('')}</div></div>` : ''}
     ${d.teamOfMonth ? `<div class="trophy" style="margin-bottom:16px">${icon('trophy')} এই মাসের সেরা টিম: ${esc(d.teamOfMonth.name)} — টার্গেটের ${pct(d.teamOfMonth.pct)}</div>` : ''}
     ${sections([
