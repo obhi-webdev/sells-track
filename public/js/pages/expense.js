@@ -643,7 +643,7 @@ function vendorImport(m) {
   };
   modal({
     title: 'ফাইল থেকে ভ্যান্ডর পেমেন্ট', wide: true,
-    body: `<div class="stack"><label class="xdrop"><input type="file" accept=".csv,.xlsx,.xls,application/pdf,image/*" id="viFile" hidden>${icon('download', 'ico')}<b>CSV / Excel / PDF ফাইল বাছাই করুন</b><small>CSV/Excel-এ কোন কলামে কী আছে নিজে থেকে ধরবে। PDF বা স্ক্রিনশট হলে AI (Gemini) পড়ে লাইনগুলো বের করবে — ইমপোর্টের আগে নিচে মিলিয়ে নিন। সব লাইন "Vendor Payment" হিসেবে ঢুকবে; একই TrxID বা একই দিন+অংক+নাম আগে থাকলে বাদ যাবে।</small></label>
+    body: `<div class="stack"><label class="xdrop"><input type="file" accept=".csv,.xlsx,.xls,application/pdf,image/*" id="viFile" hidden>${icon('download', 'ico')}<b>CSV / Excel / PDF ফাইল বাছাই করুন</b><small>CSV/Excel-এ কোন কলামে কী আছে নিজে থেকে ধরবে। PDF বা স্ক্রিনশট হলে AI (Gemini) পড়ে লাইনগুলো বের করবে — ইমপোর্টের আগে নিচে মিলিয়ে নিন। সব লাইন "Vendor Payment" হিসেবে ঢুকবে — ফাইলের সব লাইন যেমন আছে তেমন নেবে, ডুপ্লিকেট চেক করবে না (একই ফাইল দুবার দেবেন না)।</small></label>
       <div id="viMap"></div>
       <div id="viDate" class="row small" hidden><span id="viDateN"></span><span>এই তারিখ বসবে:</span><input type="date" id="viDef" value="${m.today}" max="${m.today}"></div>
       <div id="viPrev"></div></div>`,
@@ -703,7 +703,7 @@ function importExcel(m) {
   };
   modal({
     title: 'এক্সেল থেকে খরচ ইমপোর্ট', wide: true,
-    body: `<div class="stack"><label class="xdrop"><input type="file" accept=".xlsx,.xls,.csv" id="imFile" hidden>${icon('download', 'ico')}<b>এক্সেল / CSV ফাইল বাছাই করুন</b><small>পুরনো Expense সফটওয়্যার থেকে নামানো ফাইল দিন। কোন কলামে কী আছে নিজে থেকে ধরবে — দরকার হলে নিচে বদলে দিন। একই তারিখ+অংক+নাম বা একই TrxID আগে থাকলে বাদ যাবে।</small></label>
+    body: `<div class="stack"><label class="xdrop"><input type="file" accept=".xlsx,.xls,.csv" id="imFile" hidden>${icon('download', 'ico')}<b>এক্সেল / CSV ফাইল বাছাই করুন</b><small>পুরনো Expense সফটওয়্যার থেকে নামানো ফাইল দিন। কোন কলামে কী আছে নিজে থেকে ধরবে — দরকার হলে নিচে বদলে দিন। ফাইলের সব লাইন যেমন আছে তেমন নেবে — ডুপ্লিকেট চেক করবে না, তাই একই ফাইল দুবার দেবেন না।</small></label>
       <div id="imMap"></div>${isCeo() ? '<label class="row small"><input type="checkbox" id="imCats" checked> ফাইলে নতুন ক্যাটাগরির নাম থাকলে সেগুলো বানিয়ে নিন</label>' : ''}<div id="imPrev"></div></div>`,
     foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok disabled>ইমপোর্ট করুন</button>',
     onMount: (root, close) => {
