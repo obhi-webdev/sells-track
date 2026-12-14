@@ -369,3 +369,9 @@ Object.assign(DICT, {
   'প্রতিদিনের সেল': 'daily sales', 'লগইন আইডি': 'Login ID', 'অবস্থা': 'Status', 'শেষ লগইন': 'Last login', 'চালু': 'Active', 'বন্ধ': 'Off', 'লগইন বন্ধ': 'Disable login', 'চালু করুন': 'Enable',
   'শেয়ার্ড টিম': 'Shared team', 'ইন্ডিভিজুয়াল টিম': 'Individual team', 'জন মেম্বার': ' members', 'মেম্বার যোগ করুন': 'Add member', 'অন্যান্য লগইন': 'Other logins', 'কখনো না': 'Never',
 });
+
+Object.assign(DICT, {
+  'ইনকাম কার্ড সাজান': 'Style the income card', 'ক্লাসিক ড্যাশবোর্ডের "আজকের ইনকাম" বক্স — রং, ছবি, লোগো, নিজের লেখা': 'The "Today\'s income" box on the Classic dashboard — colour, picture, logo, your own line',
+  'সাদা': 'White', 'থিমের রং': 'Theme colour', 'ছবি': 'Picture', 'রং ১': 'Colour 1', 'রং ২': 'Colour 2', 'ব্যাকগ্রাউন্ড ছবি': 'Background picture', 'উপরে কালো পর্দা': 'Dark veil on top',
+  'লোগো দিন': 'Add logo', 'লোগো সরান': 'Remove logo', 'বসেছে — পছন্দ হলে উপরের "সেভ করুন" চাপুন': 'Added — press "Save" above if you like it',
+});

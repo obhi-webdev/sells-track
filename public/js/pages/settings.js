@@ -79,6 +79,7 @@ export async function settingsPage(el) {
   const ceo = isCeo();
   const p = { theme: 'auto', accent: '#FF5C00', accent2: '#EF4444', grad: true, bg: 'soft', density: 'comfortable', font: 'md', preset: 'moas', bnFont: 'noto', enFont: 'inter', chart: 'line', bgImage: '', veil: 85, ...(S.user.prefs || {}) };
   p.ui = uiMode(p);
+  p.card = { style: 'plain', c1: '#FF5C00', c2: '#EF4444', logo: '', image: '', veil: 45, text: '', ...(p.card || {}) };
   const look = (S.settings && S.settings.look) || {};
   const locked = !ceo && !!look.lock; const canColor = ceo || look.allowColor !== false; const canBg = ceo || look.allowBg !== false;
   p.grad = p.grad === false ? '0' : '1';
@@ -126,6 +127,14 @@ export async function settingsPage(el) {
             <div class="row between small" style="margin-top:12px"><span>ছবির উপর পর্দা</span><b id="apVeilN">${p.veil}%</b></div>
             <input type="range" class="ap-range" id="apVeil" min="50" max="95" step="5" value="${p.veil}">
             ${p.bgImage ? '<button class="btn sm" data-act="bgRemove" style="margin-top:8px">ছবি সরান</button>' : ''}</div>` : ''}
+          <div class="ap-sec" id="cardSec"><h3>ইনকাম কার্ড সাজান</h3><div class="ap-sub">ক্লাসিক ড্যাশবোর্ডের "আজকের ইনকাম" বক্স — রং, ছবি, লোগো, নিজের লেখা</div>
+            <div class="ap-seg" style="margin-top:12px">${[['plain', 'সাদা'], ['accent', 'থিমের রং'], ['custom', 'নিজের রং'], ['image', 'ছবি']].map(([v, l]) => `<button type="button" class="${p.card.style === v ? 'on' : ''}" data-ck="${v}">${l}</button>`).join('')}</div>
+            <div class="ckp" id="ckPrev"></div>
+            <div class="ck-row" data-ckshow="custom"><label>রং ১ <input type="color" id="ckC1" value="${p.card.c1}"></label><label>রং ২ <input type="color" id="ckC2" value="${p.card.c2}"></label></div>
+            <div class="ck-row" data-ckshow="image"><label class="btn sm"><input type="file" accept="image/*" hidden id="ckImg">${icon('image')} ব্যাকগ্রাউন্ড ছবি</label><span class="small muted" style="flex:1">উপরে কালো পর্দা</span><input type="range" class="ap-range" id="ckVeil" min="0" max="85" step="5" value="${p.card.veil}" style="width:110px"></div>
+            <div class="ck-row"><label class="btn sm"><input type="file" accept="image/*" hidden id="ckLogo">${icon('upload')} লোগো দিন</label><button type="button" class="btn sm ghost" id="ckLogoX" ${p.card.logo ? '' : 'hidden'}>লোগো সরান</button></div>
+            <input type="text" id="ckText" maxlength="60" placeholder="নিজের লেখা (যেমন: MOAS BD — একসাথে এগিয়ে যাই)" value="${esc(p.card.text)}" style="margin-top:10px">
+          </div>
           <div class="ap-sec"><h3>লাইভ প্রিভিউ</h3>
             <div class="ap-pv"><div class="small muted">আজকের সেল · Today's sales</div><div class="v">৳42,500</div><div class="small muted">ক্লায়েন্ট: Rakib Fashion — প্রিমিয়াম প্যাকেজ</div><div class="bar"><i></i></div>
               <div class="row" style="margin-top:12px"><button type="button" class="btn primary sm" style="flex:1">${icon('plus')} নতুন সেল</button><button type="button" class="btn sm">রিপোর্ট</button></div></div></div>
@@ -212,6 +221,29 @@ export async function settingsPage(el) {
     });
     const veil = ap.querySelector('#apVeil');
     if (veil) veil.addEventListener('input', () => { cur.veil = Number(veil.value); ap.querySelector('#apVeilN').textContent = `${veil.value}%`; live(); });
+    // Income card designer
+    const cs = ap.querySelector('#cardSec');
+    if (cs) {
+      cur.card = { ...p.card };
+      const drawCard = () => {
+        const c = cur.card; const v = (c.veil / 100).toFixed(2);
+        const bg = c.style === 'accent' ? 'linear-gradient(150deg,var(--accent),color-mix(in srgb,var(--accent) 72%,#5A1200))' : c.style === 'custom' ? `linear-gradient(135deg,${c.c1},${c.c2})` : c.style === 'image' && c.image ? `linear-gradient(rgba(10,10,12,${v}),rgba(10,10,12,${v})),url('${c.image}') center/cover` : 'var(--surface)';
+        const light = c.style !== 'plain';
+        cs.querySelector('#ckPrev').innerHTML = `<div class="ckc ${light ? 'lt' : ''}" style="background:${bg}">${c.logo ? `<img src="${esc(c.logo)}" alt="">` : ''}<small>আজকের ইনকাম</small>${c.text ? `<b class="t">${esc(c.text)}</b>` : ''}<b class="v">৳43,261</b><div class="m"><span>ইনভয়েস<br><b>৳43,821</b></span><span>ভেরিফাইড<br><b>৳12,000</b></span><span>বাকি<br><b>৳0</b></span><span>প্রফিট<br><b>••••</b></span></div></div>`;
+        cs.querySelectorAll('[data-ckshow]').forEach((r) => { r.hidden = r.dataset.ckshow !== c.style; });
+        cs.querySelectorAll('[data-ck]').forEach((b) => b.classList.toggle('on', b.dataset.ck === c.style));
+        cs.querySelector('#ckLogoX').hidden = !c.logo;
+      };
+      cs.querySelectorAll('[data-ck]').forEach((b) => b.addEventListener('click', () => { cur.card.style = b.dataset.ck; if (b.dataset.ck === 'image' && !cur.card.image) cs.querySelector('#ckImg').click(); drawCard(); }));
+      cs.querySelector('#ckC1').addEventListener('input', (e) => { cur.card.c1 = e.target.value; drawCard(); });
+      cs.querySelector('#ckC2').addEventListener('input', (e) => { cur.card.c2 = e.target.value; drawCard(); });
+      cs.querySelector('#ckVeil').addEventListener('input', (e) => { cur.card.veil = Number(e.target.value); drawCard(); });
+      cs.querySelector('#ckText').addEventListener('input', (e) => { cur.card.text = e.target.value; drawCard(); });
+      const upl = (inp, key, max) => inp.addEventListener('change', async () => { if (!inp.files[0]) return; try { cur.card[key] = await uploadImage(inp.files[0], max, { alpha: key === 'logo' }); if (key === 'image') cur.card.style = 'image'; drawCard(); toast('বসেছে — পছন্দ হলে উপরের "সেভ করুন" চাপুন', 'ok'); } catch (e) { errToast(e); } inp.value = ''; });
+      upl(cs.querySelector('#ckImg'), 'image', 1600); upl(cs.querySelector('#ckLogo'), 'logo', 400);
+      cs.querySelector('#ckLogoX').addEventListener('click', () => { cur.card.logo = ''; drawCard(); });
+      drawCard();
+    }
     root.querySelector('#pw').addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await put('/api/me/password', formData(e.target)); e.target.reset(); toast('পাসওয়ার্ড বদলানো হয়েছে', 'ok'); } catch (err) { errToast(err); }

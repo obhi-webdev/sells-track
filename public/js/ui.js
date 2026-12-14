@@ -133,7 +133,7 @@ export async function withBusy(btn, fn) {
   try { return await fn(); } finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label; } }
 }
 // Pictures are shrunk on the phone/PC before upload (photos → max 512px, posters → max 1400px, WebP/JPEG)
-export async function uploadImage(file, max = 1400) {
+export async function uploadImage(file, max = 1400, opts = {}) {
   if (!file) return '';
   if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|heic)$/i.test(file.name || '')) throw new Error('শুধু ছবি দিন');
   let dataUrl;
@@ -141,9 +141,9 @@ export async function uploadImage(file, max = 1400) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('ছবিটা খোলা যায়নি — JPG বা PNG দিন')); i.src = URL.createObjectURL(file); });
     const k = Math.min(1, max / Math.max(img.width, img.height));
     const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const g = c.getContext('2d'); if (!opts.alpha) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); } g.drawImage(img, 0, 0, c.width, c.height);
     dataUrl = c.toDataURL('image/webp', 0.82);
-    if (!dataUrl.startsWith('data:image/webp')) dataUrl = c.toDataURL('image/jpeg', 0.84);
+    if (!dataUrl.startsWith('data:image/webp')) dataUrl = opts.alpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.84); // logos keep their transparent background
   } catch (e) {
     if (file.size > 3 * 1024 * 1024) throw e;
     dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });

@@ -1929,3 +1929,19 @@ html[data-bgimg] .topbar { background: color-mix(in srgb, var(--surface) 80%, tr
 .tm-add { align-self: flex-start; color: var(--accent-ink); }
 .tm-other { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 @media (max-width: 900px) { .tm-grid { grid-template-columns: minmax(0, 1fr); } .tm-login { grid-template-columns: 1fr 1fr; } }
+
+/* Settings → income card designer */
+.ck-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.ck-row[hidden] { display: none; }
+.ck-row label:not(.btn) { display: inline-flex; align-items: center; gap: 6px; font-size: .86em; }
+.ck-row input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: none; }
+.ckp { margin-top: 12px; }
+.ckc { position: relative; border-radius: 16px; padding: 14px; border: 1px solid var(--border); overflow: hidden; color: var(--text); }
+.ckc.lt { color: #fff; border-color: transparent; }
+.ckc img { position: absolute; right: 12px; top: 12px; max-width: 72px; max-height: 30px; object-fit: contain; }
+.ckc small { font-size: .74em; opacity: .8; display: block; }
+.ckc .t { display: block; font-size: .8em; margin-top: 2px; }
+.ckc .v { display: block; font-size: 1.6em; font-weight: 600; margin-top: 2px; }
+.ckc .m { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; font-size: .66em; }
+.ckc .m span { padding: 6px 7px; line-height: 1.35; } .ckc .m span + span { border-left: 1px solid var(--border); }
+.ckc.lt .m { border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.1); } .ckc.lt .m span + span { border-color: rgba(255,255,255,.25); }
