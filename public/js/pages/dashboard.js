@@ -354,6 +354,7 @@ async function teamDashboard(el, d) {
   const bandParts = [{ name: 'Excellent', value: s.bands.excellent, color: 'var(--good)' }, { name: 'Good', value: s.bands.good, color: 'var(--info)' }, { name: 'Low', value: s.bands.low, color: 'var(--bad)' }];
   const hist = barChart({ stacked: true, items: d.trend.map((t) => ({ label: monthShort(t.month), parts: [{ name: 'নতুন ক্লায়েন্ট', value: t.newSales, color: 'var(--accent)' }, { name: 'পুরাতন ক্লায়েন্ট', value: t.returningSales, color: 'var(--c2)' }] })) });
   const b = s.budget;
+  if (isClassic()) return classicTeam(el, d, { team, tt, recent, svc, mem });
   const widgets = {
     trend: widgetShell('trend', 'সেলস কেমন যাচ্ছে', trendBlock(d, s.daily.length), 'মাসের শুরু থেকে জমা সেলস — এই মাস বনাম গত মাস', 'span2'),
     target: widgetShell('target', 'টার্গেট', tt ? `
@@ -544,7 +545,7 @@ function cxProfit(s) {
 // Below-the-fold cards wait (animations paused) until they scroll into view, then play.
 function cxReveal(root) {
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const els = [...root.querySelectorAll('.cx-top > *, .cx-kpis, .cx-best, .cx-profit, .cx-board, .cx-two > *, .cx-vendor')];
+  const els = [...root.querySelectorAll('.cx-top > *, .cx-kpis, .cx-best, .cx-profit, .cx-board, .cx-two > *, .cx-vendor')].filter((e, i, a) => !a.some((p) => p !== e && p.contains(e)));
   if (calm || !('IntersectionObserver' in window)) { countUp(root); return; }
   const vh = window.innerHeight || 800;
   els.forEach((e) => { if (e.getBoundingClientRect().top > vh * 0.92) e.classList.add('cx-wait'); });
@@ -572,7 +573,7 @@ function cxServices(svc) {
     ${top.length ? `<div class="cx-sv"><svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">${rings}</svg><div>${top.map((x, i) => `<div class="cx-sl"><span>${esc(x.label)}</span><div><b class="num" style="color:${cols[i]}" data-count="${Math.round((x.value / total) * 100)}" data-suffix="%">${pct((x.value / total) * 100)}</b> <small class="num">${tk(x.value)}</small></div></div>`).join('')}</div></div>
     ${svc.length > 3 ? `<div class="small muted" style="margin-top:10px">আরও ${svc.length - 3}টা সার্ভিস · মোট ${tk(total)}</div>` : ''}` : '<div class="empty small">এই মাসে কোনো সেল নেই</div>'}</div>`;
 }
-async function cxLoadIncome(root, company) {
+async function cxLoadIncome(root, company, teamId = '') {
   const box = root.querySelector('#cxIncome'); const tabs = root.querySelector('#cxTabs'); if (!box || !tabs) return;
   let range = localStorage.getItem('mst.range') || 'today';
   const draw = async () => {
@@ -580,7 +581,7 @@ async function cxLoadIncome(root, company) {
     tabs.querySelector('.cx-custom').classList.toggle('hide', range !== 'custom');
     box.classList.add('loading');
     try {
-      const q = { range };
+      const q = { range }; if (teamId) q.teamId = teamId;
       if (range === 'custom') { q.from = tabs.querySelector('#cxFrom').value || S.today; q.to = tabs.querySelector('#cxTo').value || S.today; }
       const p = await get('/api/period' + qs(q));
       const span = p.from === p.to ? dateFmt(p.from) : `${dateFmt(p.from)} – ${dateFmt(p.to)}`;
@@ -588,7 +589,7 @@ async function cxLoadIncome(root, company) {
           <div class="cx-is">${p.count}টা সেল · ${p.newClients} জন নতুন ক্লায়েন্ট${p.usd ? ` · ${usd(p.usd)} ডলার কেনা` : ''}</div></div>
           <div class="cx-ihr">${cardDeco()}${company && company.target > 0 ? `<span class="cx-tag good">মাসের টার্গেটের ${pct(company.pct)}</span>` : ''}</div></div>
         <div class="cx-mini"><div><span>ইনভয়েস হয়েছে</span><b class="num">${tk(p.invoiced != null ? p.invoiced : p.sales)}</b></div><div><span>ভেরিফাইড</span><b class="num">${tk(p.verified)}</b></div><div><span>বাকি</span><b class="num">${tk(p.due)}</b></div>${'profit' in p ? `<div><span>প্রফিট</span><b class="num">${secret(p.profit)}</b></div>` : ''}</div>
-        ${p.byTeam && p.byTeam.length ? `<div class="cx-chips">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name)} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}`;
+        ${p.byTeam && p.byTeam.length > 1 ? `<div class="cx-chips">${p.byTeam.map((t) => `<span><i class="dot" style="background:${t.color}"></i>${esc(t.name)} <b class="num">${tk(t.sales)}</b></span>`).join('')}</div>` : ''}`;
     } catch (e) { box.innerHTML = `<div class="small muted">${esc(e.message)}</div>`; }
     box.classList.remove('loading'); countUp(box);
   };
@@ -608,6 +609,68 @@ function cxVendors(d, s, ceo) {
       <div class="cx-vr cx-vtot"><span>মোট</span><b class="num">${usd(tu)}</b><b class="num">${tk(tc)}</b><b class="num">৳${(tc / (tu || 1)).toFixed(2)}</b></div></div>
       ${s.budget && s.budget.usd ? `<div class="cx-vbud"><span>মার্কেটিং বাজেট</span><b class="num">${usd(s.budget.burned)} / ${usd(s.budget.usd)}</b><span class="cx-tb"><i style="width:${Math.min(100, (s.budget.burned / s.budget.usd) * 100)}%;background:var(--accent)"></i></span></div>` : ''}`
     : '<div class="empty small">এই মাসে কোনো ডলার কেনা হয়নি</div>'}</section>`;
+}
+// ---------- Classic look for a team's dashboard (team logins, or the CEO opening one team) ----------
+// Same building blocks as the CEO overview: the custom income card, the company target, wave KPIs, trend, rings.
+function cxTeamTarget(tt, s) {
+  if (!tt || !(tt.salesTarget > 0)) return `<div class="card cx-target cx-empty">${icon('target')}<b>এই মাসের টিম টার্গেট সেট হয়নি</b><span class="small muted">টার্গেট দিলে এখানে মিটারে দেখাবে — কতটা হলো, প্রতিদিন কত লাগবে</span></div>`;
+  const c = { pct: tt.pct, elapsed: s.pace.elapsed, days: s.pace.days, achieved: tt.achieved, target: tt.salesTarget, left: Math.max(0, tt.salesTarget - tt.achieved) };
+  const live = c.elapsed < c.days; const exp = live ? Math.round((c.elapsed / c.days) * 100) : 100;
+  const daysLeft = Math.max(0, c.days - c.elapsed); const perDay = daysLeft ? c.left / daysLeft : 0;
+  const diff = Math.round(c.pct - exp);
+  const tag = c.pct >= 100 ? ['good', 'টার্গেট পূরণ ✓'] : diff >= 0 ? ['good', `গতির চেয়ে ${diff}% এগিয়ে`] : ['bad', `গতির চেয়ে ${-diff}% পিছিয়ে`];
+  const people = (s.targets || []).filter((t) => t.memberId);
+  return `<div class="card cx-target cx-team-target">
+    <div class="cx-th"><h2>টিমের টার্গেট</h2><span class="cx-tag ${tag[0]}">${tag[1]}</span></div>
+    <div class="cx-gauge">${cxGauge(c)}<div class="cx-gv"><b class="num" data-count="${Math.round(c.pct)}" data-suffix="%">${pct(c.pct)}</b><span>পূরণ</span></div></div>
+    <div class="cx-gt"><b class="num" data-tk="${c.achieved}">${tk(c.achieved)}</b> <span>/ <span class="num">${tk(c.target)}</span></span></div>
+    ${live ? `<div class="cx-gn"><i class="cx-gdot"></i>আজ পর্যন্ত লাগার কথা ${pct(exp)}</div>` : ''}
+    <div class="cx-gs"><div><span>${live ? 'প্রতিদিন লাগবে' : 'বাকি'}</span><b class="num">${tk(live ? perDay : c.left)}</b></div><div class="hot"><span>পূরণ হলে বোনাস</span><b class="num">${tk(tt.bonus || 0)}</b></div></div>
+    ${tt.clientTarget ? `<div class="cx-pr2"><span>নতুন ক্লায়েন্ট</span><b class="num">${tt.newClients} / ${tt.clientTarget}</b><span class="cx-tb"><i style="width:${Math.min(100, (tt.newClients / tt.clientTarget) * 100)}%;background:var(--accent)"></i></span></div>` : ''}
+    ${people.map((t) => `<div class="cx-pr2"><span>${esc(t.memberName)}</span><b class="num">${tk(t.achieved)} / ${tk(t.salesTarget)}</b><span class="cx-tb"><i style="width:${Math.min(100, t.pct)}%;background:var(--accent)"></i></span></div>`).join('')}
+  </div>`;
+}
+function cxMembers(mem) {
+  const total = mem.reduce((a, x) => a + x.value, 0) || 1; const max = Math.max(1, ...mem.map((x) => x.value));
+  return `<section class="card cx-board cx-mem"><div class="cx-bh"><div class="grow"><h2>মেম্বার অনুযায়ী সেলস</h2><div class="sub">${monthName(S.month)} — কে কত সেল করেছে</div></div></div>
+    ${mem.length ? mem.map((m, i) => `<div class="cx-mr"><span class="cx-rk ${i === 0 ? 'top' : ''}">${i + 1}</span><span class="cx-tn">${esc(m.label)}</span><span class="cx-tb"><i style="width:${Math.max(3, (m.value / max) * 100)}%;background:${i === 0 ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 45%, var(--surface-2))'}"></i></span><b class="num">${tk(m.value)}</b><small class="num">${pct((m.value / total) * 100)}</small></div>`).join('') : '<div class="empty small">এই মাসে এখনো সেল নেই</div>'}</section>`;
+}
+function cxRecent(recent) {
+  return `<div class="card cx-recent"><div class="cx-bh" style="padding:0 0 10px"><div class="grow"><h2>সাম্প্রতিক সেল</h2></div><a class="btn sm" href="#/sales">সব সেল</a></div>
+    ${recent.length ? recent.slice(0, 6).map((x) => `<div class="cx-rs click" data-act="openSale" data-id="${x._id}"><span class="cx-ra">${esc((x.client.name || '?').trim().charAt(0).toUpperCase())}</span><div class="grow"><b>${esc(x.client.name)}</b>${x.isNew ? ' <span class="chip accent">নতুন</span>' : ''}<small>${dateFmt(x.date)} · ${esc(x.items.map((i) => i.name).join(', '))}</small></div><div class="right"><b class="num">${tk(x.total)}</b>${x.due > 0 ? `<small class="warn">বাকি ${tk(x.due)}</small>` : ''}</div></div>`).join('')
+    : `<div class="empty small">এই মাসে এখনো কোনো সেল নেই<br><button class="btn primary sm" style="margin-top:10px" data-act="newSaleInline">${icon('plus')} প্রথম সেল যোগ করুন</button></div>`}</div>`;
+}
+function classicTeam(el, d, { team, tt, recent, svc, mem }) {
+  const s = d.stats; const b = s.budget;
+  const trendSeries = [{ name: 'সেলস', values: d.trend.map((t) => t.net), color: 'var(--accent)', area: true }];
+  const html = `
+    <div class="cx-tabs cx-bar" id="cxTabs"><div class="cx-bt"><h1>${esc(team.name || 'টিম')}</h1><span>${monthName(S.month)} — এক নজরে আপনার টিম</span></div>
+      <div class="cx-seg">${RANGES.map(([v, l]) => `<button type="button" data-range="${v}">${l}</button>`).join('')}</div>
+      <div class="cx-custom hide"><input type="date" id="cxFrom"><span>→</span><input type="date" id="cxTo"><button type="button" class="btn sm" id="cxGo">দেখুন</button></div></div>
+    <section class="cx-top"><div class="card cx-income ${cardClass()}" id="cxIncome" style="${cardStyle()}"><div class="period-skel"></div></div>${cxTarget(d.company)}</section>
+    ${d.teamOfMonth ? `<div class="cx-best"><span class="cx-ki">${icon('trophy')}</span><div class="grow">এই মাসের সেরা টিম: <b>${esc(d.teamOfMonth.name)}</b> <span class="muted">— টার্গেটের ${pct(d.teamOfMonth.pct)}</span></div></div>` : ''}
+    <div class="cx-kpis">
+      ${cxKpi(0, 'এই মাসের সেলস', tk(s.net), `ইনভয়েস ${tk(s.invoiced || 0)} · গত মাস থেকে ${s.change != null ? (s.change >= 0 ? '▲' : '▼') + pct(Math.abs(s.change)) : '—'}`, s.net)}
+      ${cxKpi(1, 'সংগ্রহ (ভেরিফাইড)', tk(s.verified), `মোট পাওয়া ${tk(s.collected)}`, s.verified)}
+      ${cxKpi(2, 'নতুন ক্লায়েন্ট', `${s.newClients} জন`, `${tk(s.newClientSales)} · মোট ${s.clients} জন ক্লায়েন্ট`)}
+      ${cxKpi(3, 'বাকি টাকা', tk(s.due), tt ? `টিম টার্গেটের ${pct(tt.pct)} পূরণ` : 'টার্গেট সেট হয়নি', s.due)}
+    </div>
+    <div class="cx-two">${cxTeamTarget(tt, s)}${cxMembers(mem)}</div>
+    <div class="cx-two"><div class="card cx-chart"><div class="cx-ch"><div class="grow"><h2>সেলসের ট্রেন্ড</h2></div>${trendSeg()}</div><div data-trbody>${monthTrend(d, trendSeries)}</div></div>
+      <div class="card cx-chart"><h2>এই মাসের গতি</h2><div class="sub" style="margin-bottom:8px">মাসের শুরু থেকে জমা সেলস — টার্গেটের সোজা পথের সাথে</div>${trendBlock(d, s.daily.length)}</div></div>
+    <div class="cx-two">${cxRecent(recent)}${cxServices(svc)}</div>
+    <div class="cx-two">
+      <div class="card cx-chart"><h2>রিনিউয়ের সময় হয়েছে</h2><div class="sub" style="margin-bottom:8px">৩ দিনের মধ্যে যাদের সার্ভিস শেষ</div>${s.renewals.length ? s.renewals.map((r) => `<div class="cx-rs click" data-act="openSale" data-id="${r.saleId}"><span class="cx-ra">${icon('clock')}</span><div class="grow"><b>${esc(r.client)}</b><small>শেষ হবে ${dateFmt(r.endDate)}</small></div></div>`).join('') : '<div class="empty small">কোনো সার্ভিস শেষ হচ্ছে না</div>'}</div>
+      <div class="card cx-chart"><h2>মার্কেটিং বাজেট</h2>${b.usd ? `<div class="cx-gt" style="justify-content:flex-start;margin-top:10px"><b class="num">${usd(b.burned)}</b> <span>/ <span class="num">${usd(b.usd)}</span></span></div>
+        <div class="cx-pr2"><span>খরচ হয়েছে</span><b class="num">${pct(b.pct)}</b><span class="cx-tb"><i style="width:${Math.min(100, b.pct)}%;background:${b.pct >= 100 ? 'var(--bad)' : 'var(--accent)'}"></i></span></div>
+        <div class="cx-gs"><div><span>বাকি</span><b class="num">${usd(b.left)}</b></div><div><span>প্রতি নতুন ক্লায়েন্টে</span><b class="num">${s.costPerClient != null ? usd(s.costPerClient) : '—'}</b></div></div>
+        <a class="btn sm" style="margin-top:12px" href="#/budget">সাপ্তাহিক বার্ন এন্ট্রি</a>` : '<div class="empty small">এই মাসের বাজেট সেট হয়নি</div>'}</div>
+    </div>`;
+  mount(el, html, {
+    openSale: (x) => openSaleDrawer(x.dataset.id),
+    companyTarget: () => companyTargetModal(d.company),
+    newSaleInline: async () => { const { openSaleForm } = await import('./sales.js'); openSaleForm({ onSaved: () => window.dispatchEvent(new Event('mst:refresh')) }); },
+  }, (root) => { cxLoadIncome(root, d.company, d.teamId || ''); wireTrend(root, d, trendSeries); wireCharts(root); cxReveal(root); });
 }
 function classicAgency(el, d, { teams, svc, trendSeries, checklist, ceo }) {
   const s = d.stats;
