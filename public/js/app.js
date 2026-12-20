@@ -10,6 +10,7 @@ import { refundsPage } from './pages/refunds.js';
 import { reportsPage, printPage } from './pages/reports.js';
 import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
 import { settingsPage, applyPrefs } from './pages/settings.js';
+import { startChat, stopChat } from './chat.js';
 import { wireCharts } from './charts.js';
 import { tasksPage } from './pages/tasks.js';
 import { expensePage } from './pages/expense.js';
@@ -239,7 +240,7 @@ function shell() {
   // binding again stacked a second listener, so the bell opened and closed on one tap and "নতুন সেল" opened twice.
   if (!root._shellBound) { root._shellBound = true; bind(root, {
     myPw: () => changePwModal(),
-    logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); shellMounted = false; location.hash = '#/login'; render(); },
+    logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); stopChat(); shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
     navSec: (b) => {
       const sec = b.closest('.nav-sec'); if (document.documentElement.hasAttribute('data-rail') && window.innerWidth > 860) { applyRail(false); try { localStorage.setItem(RAIL_KEY, '0'); } catch { /* */ } }
@@ -389,7 +390,7 @@ export async function render() {
   }
   loadAlerts();
   mountLeaderboard(document.getElementById('lbSide'));
-  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb(); startLiveFeed();
+  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb(); startLiveFeed(); startChat();
 }
 
 // New page → close any open pop-up (it would otherwise float over the next page)
