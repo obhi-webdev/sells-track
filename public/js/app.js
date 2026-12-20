@@ -51,24 +51,72 @@ const ROUTES = {
   invoice: { page: invoicePage, title: 'ইনভয়েস', bare: true },
 };
 
+// Side menu: a few everyday links on top, the rest in folding groups (only the open group shows its links).
+// Each group: [title, icon, links]; a group with no title is always open.
 function navFor() {
   const r = S.user.role;
   const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
   if (r === 'ceo') return [
-    ['', [L('', 'home', 'ওভারভিউ'), L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['সেলস', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('retention', 'undo', 'পুরোনো ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
-    ['ম্যানেজমেন্ট', [L('expense', 'receipt', 'খরচ', 'expense'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
-    ['সেটআপ', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
+    ['', '', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['সেলস', 'sales', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('retention', 'undo', 'পুরোনো ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম')]],
+    ['টিম ও পুরস্কার', 'trophy', [L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('targets', 'target', 'টার্গেট ও বোনাস')]],
+    ['হিসাব', 'wallet', [L('expense', 'receipt', 'খরচ', 'expense'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
+    ['সেটআপ', 'gear', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
   if (r === 'accounts') return [
-    ['', [L('', 'home', 'ওভারভিউ'), L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['হিসাব', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট', 'expense')]],
-    ['', [L('settings', 'gear', 'সেটিংস')]],
+    ['', '', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['হিসাব', 'wallet', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট', 'expense')]],
+    ['টিম ও পুরস্কার', 'trophy', [L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা')]],
+    ['', '', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
-    ['', [L('', 'home', 'ড্যাশবোর্ড'), L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks'), L('sales', 'sales', 'সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম')]],
-    ['টিম', [L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('refunds', 'undo', 'রিফান্ড'), L('reports', 'report', 'রিপোর্টিং রুম'), L('team', 'team', 'টিম ও প্রোফাইল'), L('settings', 'gear', 'সেটিংস')]],
+    ['', '', [L('', 'home', 'ড্যাশবোর্ড'), L('sales', 'sales', 'সেলস'), L('leads', 'funnel', 'লিড রুম'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['ক্লায়েন্ট', 'users', [L('clients', 'users', 'ক্লায়েন্ট'), L('sms', 'send', 'SMS রুম'), L('refunds', 'undo', 'রিফান্ড')]],
+    ['টিম ও পুরস্কার', 'trophy', [L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('team', 'team', 'টিম ও প্রোফাইল')]],
+    ['হিসাব', 'wallet', [L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('reports', 'report', 'রিপোর্টিং রুম')]],
+    ['', '', [L('settings', 'gear', 'সেটিংস')]],
   ];
+}
+const SEC_KEY = 'mst.navOpen';
+const secOpen = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || '{}'); } catch { return {}; } };
+function navHtml() {
+  const open = secOpen();
+  const link = (l) => `<a href="#/${l.h}" data-nav="${l.h}" data-tip="${l.lbl}">${icon(l.ic)}<span class="lbl">${l.lbl}</span>${l.extra ? `<span class="badge hide" data-badge="${l.extra}"></span>` : ''}</a>`;
+  return navFor().map(([g, gi, links], i) => {
+    if (!g) return `<div class="nav-plain">${links.map(link).join('')}</div>`;
+    const id = 's' + i;
+    return `<div class="nav-sec ${open[g] ? 'open' : ''}" data-sec="${esc(g)}"><button type="button" class="nav-sh" data-act="navSec" aria-expanded="${open[g] ? 'true' : 'false'}" aria-controls="${id}" data-tip="${g}">${icon(gi)}<span class="lbl">${g}</span><span class="nav-n">${links.length}</span>${icon('chevDown', 'ico nav-chev')}</button>
+      <div class="nav-sb" id="${id}"><div class="nav-si">${links.map(link).join('')}</div></div></div>`;
+  }).join('');
+}
+// open the group that holds the current page (so the highlighted link is always visible)
+function openActiveSec() {
+  const a = document.querySelector('.sidebar .nav-sec a.active'); if (!a) return;
+  const sec = a.closest('.nav-sec'); if (sec && !sec.classList.contains('open')) { sec.classList.add('open'); sec.querySelector('.nav-sh').setAttribute('aria-expanded', 'true'); }
+}
+const RAIL_KEY = 'mst.rail';
+function applyRail(on) { document.documentElement.toggleAttribute('data-rail', !!on); }
+function setMode(theme) {
+  const p = { ...(S.user.prefs || {}), theme }; S.user.prefs = p; applyPrefs(p); syncModeSeg();
+  put('/api/me/prefs', p).catch(() => {});
+}
+// Rail mode: labels are hidden, so show the name in a small bubble beside the icon (fixed, so the menu's scroll can't clip it)
+function wireRailTips() {
+  if (document._railTips) return; document._railTips = true;
+  let tip = null;
+  const hide = () => { if (tip) { tip.remove(); tip = null; } };
+  document.addEventListener('mouseover', (e) => {
+    const t = e.target.closest('.sidebar [data-tip]');
+    if (!t || !document.documentElement.hasAttribute('data-rail') || window.innerWidth <= 860) return hide();
+    if (!tip) { tip = document.createElement('div'); tip.className = 'sb-tip'; document.body.appendChild(tip); }
+    tip.textContent = t.dataset.tip; const r = t.getBoundingClientRect();
+    tip.style.top = `${r.top + r.height / 2}px`; tip.style.left = `${r.right + 12}px`;
+  });
+  document.addEventListener('scroll', hide, true);
+}
+function syncModeSeg() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.querySelectorAll('.sb-mode button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'dark') === dark));
 }
 
 function parseHash() {
@@ -155,8 +203,7 @@ let shellMounted = false;
 function shell() {
   const team = myTeam();
   const r = S.user.role;
-  const nav = navFor().map(([g, links]) => `${g ? `<div class="nav-group">${g}</div>` : ''}${links.map((l) => `
-    <a href="#/${l.h}" data-nav="${l.h}">${icon(l.ic)}<span class="lbl">${l.lbl}</span>${l.extra ? `<span class="badge hide" data-badge="${l.extra}"></span>` : ''}</a>`).join('')}`).join('');
+  const nav = navHtml();
   const sub = r === 'ceo' ? 'CEO পোর্টাল' : r === 'accounts' ? 'Accounts পোর্টাল' : esc(team ? team.name : '');
   const bottom = r === 'accounts'
     ? [['', 'home', 'হোম'], ['payments', 'card', 'পেমেন্ট'], ['sales', 'sales', 'সেলস'], ['tasks', 'check', 'টাস্ক'], ['_more', 'menu', 'আরও']]
@@ -164,9 +211,14 @@ function shell() {
   document.getElementById('root').innerHTML = `
   <div class="app">
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><img class="brand-logo" src="/img/logo-icon.webp" alt=""><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div></div>
+      <div class="brand"><img class="brand-logo" src="/img/logo-icon.webp" alt=""><div class="brand-text"><div class="brand-name">MOAS BD</div><div class="brand-sub">${sub}</div></div>
+        <button type="button" class="sb-rail" data-act="rail" title="মেনু ছোট / বড় করুন" aria-label="মেনু ছোট বা বড় করুন">${icon('chevLeft')}</button></div>
       <div class="lb-slot" id="lbSide"></div>
       <nav class="nav">${nav}</nav>
+      <div class="sb-foot">
+        ${S.user.role !== 'ceo' && (S.settings.look || {}).lock ? '' : `<div class="sb-mode" role="group" aria-label="লাইট বা ডার্ক"><button type="button" data-mode="light" data-act="mode" data-tip="লাইট">${icon('sun')}<span class="lbl">লাইট</span></button><button type="button" data-mode="dark" data-act="mode" data-tip="ডার্ক">${icon('moon')}<span class="lbl">ডার্ক</span></button></div>`}
+        <div class="sb-user"><span class="sb-av">${esc((S.user.name || '?').trim().charAt(0).toUpperCase())}</span><div class="sb-who"><b>${esc(S.user.name || '')}</b><small>${r === 'ceo' ? 'CEO' : r === 'accounts' ? 'Accounts' : 'টিম লগইন'}${S.user.username ? ' · ' + esc(S.user.username) : ''}</small></div><button type="button" class="sb-out" data-act="logout" title="লগআউট" aria-label="লগআউট" data-tip="লগআউট">${icon('logout')}</button></div>
+      </div>
       <div class="sidebar-foot nav"><a href="#" data-act="logout">${icon('logout')}<span class="lbl">লগআউট</span></a></div>
     </aside>
     <div class="main">
@@ -189,6 +241,13 @@ function shell() {
     myPw: () => changePwModal(),
     logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
+    navSec: (b) => {
+      const sec = b.closest('.nav-sec'); if (document.documentElement.hasAttribute('data-rail') && window.innerWidth > 860) { applyRail(false); try { localStorage.setItem(RAIL_KEY, '0'); } catch { /* */ } }
+      const open = !sec.classList.contains('open'); sec.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open));
+      const st = secOpen(); st[sec.dataset.sec] = open; try { localStorage.setItem(SEC_KEY, JSON.stringify(st)); } catch { /* */ }
+    },
+    rail: () => { const on = !document.documentElement.hasAttribute('data-rail'); applyRail(on); try { localStorage.setItem(RAIL_KEY, on ? '1' : '0'); } catch { /* */ } },
+    mode: (b) => setMode(b.dataset.mode),
     newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
     alerts: () => { const m = document.getElementById('alertMenu'); m.classList.toggle('hide'); if (!m.classList.contains('hide')) loadAlerts(); },
   }); }
@@ -196,6 +255,9 @@ function shell() {
   const tp = document.getElementById('teamPick');
   if (tp) tp.onchange = (e) => { S.team = e.target.value; render(); };
   wireBottomNav();
+  try { applyRail(localStorage.getItem(RAIL_KEY) === '1'); } catch { /* */ }
+  wireRailTips();
+  syncModeSeg();
   if (!document._alertsOutside) { document._alertsOutside = true; document.addEventListener('click', (e) => { if (!e.target.closest('.rel')) { const m = document.getElementById('alertMenu'); if (m) m.classList.add('hide'); } }); }
   shellMounted = true;
 }
@@ -302,6 +364,7 @@ export async function render() {
   if (!shellMounted || !document.getElementById('view')) shell();
   document.getElementById('pageTitle').textContent = `${def.title} · ${monthName(S.month)}`;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
+  openActiveSec(); syncModeSeg();
   moveNavDrop();
   { const am = document.getElementById('alertMenu'); if (am) am.classList.add('hide'); }
 
