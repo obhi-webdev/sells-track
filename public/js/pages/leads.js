@@ -336,7 +336,7 @@ function leadForm(l) {
   modal({
     title: l ? 'লিড এডিট' : 'নতুন লিড',
     body: `<form id="lf" class="lf">
-      ${!l && isCeo() ? `<label class="field">টিম<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+      ${!l && isCeo() ? `<label class="field">টিম<select name="teamId">${S.teams.filter((t) => t.active !== false).map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
       <div class="lf-main">
         <div class="lf-h"><b>ক্লায়েন্টের তথ্য</b><span class="lf-pay" id="lfPay"></span></div>
         <div class="form-grid">

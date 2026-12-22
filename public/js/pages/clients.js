@@ -43,7 +43,7 @@ function clientForm(c) {
   modal({
     title: c ? 'ক্লায়েন্ট এডিট' : 'নতুন ক্লায়েন্ট',
     body: `<form id="cf" class="form-grid">
-      ${!c && isCeo() ? `<label class="field full">টিম<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+      ${!c && isCeo() ? `<label class="field full">টিম<select name="teamId">${S.teams.filter((t) => t.active !== false).map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
       <label class="field">নাম<input name="name" value="${esc(c ? c.name : '')}"></label>
       <label class="field">ফেসবুক পেজ<input name="pageName" value="${esc(c ? c.pageName || '' : '')}"></label>
       <label class="field">ফোন<input name="phone" value="${esc(c ? c.phone || '' : '')}" inputmode="tel"></label>
@@ -136,7 +136,7 @@ function leadForm(l) {
   modal({
     title: l ? 'লিড এডিট' : 'নতুন লিড',
     body: `<form id="lf" class="form-grid">
-      ${!l && isCeo() ? `<label class="field full">টিম<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+      ${!l && isCeo() ? `<label class="field full">টিম<select name="teamId">${S.teams.filter((t) => t.active !== false).map((t) => `<option value="${t._id}" ${t._id === S.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
       <label class="field">নাম<input name="name" value="${esc(l ? l.name : '')}"></label>
       <label class="field">পেজ<input name="pageName" value="${esc(l ? l.pageName : '')}"></label>
       <label class="field">ফোন<input name="phone" value="${esc(l ? l.phone : '')}" inputmode="tel"></label>

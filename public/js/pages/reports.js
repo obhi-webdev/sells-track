@@ -85,7 +85,7 @@ export async function printPage(el, { query }) {
   <div class="no-print card" style="max-width:1000px;margin:0 auto 16px"><div class="row between">
     <a class="btn" href="#/">← ড্যাশবোর্ড</a>
     <div class="row"><input type="month" id="pm" value="${month}" style="width:auto"><select id="pc" style="width:auto"><option value="ceo" ${ceo ? 'selected' : ''}>CEO কপি (raw profit সহ)</option><option value="team" ${!ceo ? 'selected' : ''}>টিম কপি (profit ছাড়া)</option></select>
-    <select id="pt" style="width:auto"><option value="">সব টিম</option>${S.teams.map((t) => `<option value="${t._id}" ${t._id === teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+    <select id="pt" style="width:auto"><option value="">সব টিম</option>${S.teams.map((t) => `<option value="${t._id}" ${t._id === teamId ? 'selected' : ''}>${esc(t.name)}${t.active === false ? ' (পুরনো)' : ''}</option>`).join('')}</select>
     <button class="btn primary" data-print>${icon('print')} প্রিন্ট / PDF সেভ</button></div></div>
     <p class="small muted" style="margin:8px 0 0">প্রিন্ট ডায়ালগে "Save as PDF" বেছে নিন। প্রতিটা টিম আলাদা পাতায় আসবে।</p></div>
   <div style="max-width:1000px;margin:0 auto">

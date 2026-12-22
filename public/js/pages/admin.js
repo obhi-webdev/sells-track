@@ -17,7 +17,7 @@ export function memberForm(m, teamId) {
       <label class="field">জরুরি যোগাযোগ (নাম ও ফোন)<input name="emergency" value="${esc(m ? m.emergency || '' : '')}"></label>
       <label class="field">জয়েনিং তারিখ<input name="joinDate" type="date" value="${esc(m ? m.joinDate || '' : '')}"></label>
       <label class="field full">বোনাস পাঠানোর বিকাশ/ব্যাংক নম্বর <span class="hint">শুধু CEO ও Accounts দেখবে</span><input name="payNumber" value="${esc(m ? m.payNumber || '' : '')}"></label>
-      ${isCeo() && m ? `<label class="field full">টিম বদল<select name="teamId">${S.teams.map((t) => `<option value="${t._id}" ${t._id === m.teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+      ${isCeo() && m ? `<label class="field full">টিম বদল<select name="teamId">${S.teams.filter((t) => t.active !== false || t._id === m.teamId).map((t) => `<option value="${t._id}" ${t._id === m.teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
     </form>`,
     foot: `${m ? `<button class="btn danger" data-off>${m.active === false ? 'আবার সক্রিয় করুন' : 'নিষ্ক্রিয় করুন'}</button>` : ''}<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>`,
     onMount: (el, close) => {
@@ -96,12 +96,50 @@ async function viewPasswords() {
     }),
   });
 }
+const MERGE_NAMES = { members: 'মেম্বার', clients: 'ক্লায়েন্ট', sales: 'সেল', payments: 'পেমেন্ট', refunds: 'রিফান্ড', expenses: 'খরচ', burns: 'অ্যাড বার্ন', leads: 'লিড', tasks: 'টাস্ক', followups: 'ফলোআপ', offers: 'অফার' };
+function mergeTeam(t) {
+  const others = S.teams.filter((x) => x._id !== t._id && x.active !== false && x.kind !== 'ceo');
+  const first = (S.today || new Date().toISOString().slice(0, 10)).slice(0, 8) + '01';
+  modal({
+    title: `${t.name} — অন্য টিমে মার্জ`,
+    body: `<form id="mgf" class="form-grid"><label class="field">কোন টিমে যোগ হবে<select name="into">${others.map((x) => `<option value="${x._id}">${esc(x.name)}</option>`).join('')}</select></label>
+      <label class="field">কোন তারিখ থেকের সেল যাবে<input type="date" name="since" value="${first}"></label></form>
+      <div id="mgp" class="small muted" style="margin-top:12px">লোড হচ্ছে…</div>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok disabled>মার্জ করুন</button>',
+    onMount: (m, close) => {
+      const f = m.querySelector('#mgf'); const box = m.querySelector('#mgp'); const ok = m.querySelector('[data-ok]');
+      const body = () => ({ into: f.into.value, since: f.since.value });
+      const preview = async () => {
+        ok.disabled = true; box.textContent = 'হিসাব হচ্ছে…';
+        try {
+          const r = await post('/api/teams/' + t._id + '/merge', body());
+          const extra = Object.entries(r.counts).filter(([k]) => !['members', 'sales'].includes(k) && MERGE_NAMES[k]).map(([k, n]) => `${n}টা ${MERGE_NAMES[k]}`);
+          box.innerHTML = `<div class="card" style="padding:12px 14px;margin:0"><b>${esc(r.from)} → ${esc(r.into)}</b>
+            <ul style="margin:8px 0 0 18px;line-height:1.8">
+              <li>মেম্বার যাবে: <b>${esc(r.members.join(', ') || 'কেউ নেই')}</b></li>
+              <li>${dateFmt(r.since)} থেকের সেল: <b>${r.sales}টা · ${tk(r.salesAmount)}</b></li>
+              ${extra.length ? `<li>সাথে যাবে: ${esc(extra.join(', '))}</li>` : ''}
+              ${r.targets ? `<li>এই মাসের টার্গেট ${esc(r.into)}-এর টার্গেটের সাথে যোগ হবে</li>` : ''}
+              ${r.budgets ? `<li>অ্যাড বাজেট ${esc(r.into)}-এর বাজেটের সাথে যোগ হবে</li>` : ''}
+              <li>${esc(r.from)} টিম তালিকা থেকে সরে যাবে${r.logins.length ? `, লগইন <b>${esc(r.logins.join(', '))}</b> বন্ধ হবে — এখন থেকে ${esc(r.into)}-এর লগইনে কাজ করবে` : ''}</li>
+              <li class="muted">আগের মাসের হিসাব রিপোর্টে "${esc(r.from)} (পুরনো)" নামে থাকবে। দরকার হলে পরে মার্জ বাতিল করা যাবে।</li>
+            </ul></div>`;
+          ok.disabled = false;
+        } catch (e) { box.textContent = e.message || 'হিসাব করা যায়নি'; }
+      };
+      f.onchange = preview; preview();
+      ok.onclick = (ev) => withBusy(ev.target, async () => {
+        try { const r = await post('/api/teams/' + t._id + '/merge', { ...body(), confirm: true }); close(); toast(`${r.from} এখন ${r.into}-এর সাথে`, 'ok'); refresh(); } catch (e) { errToast(e); }
+      });
+    },
+  });
+}
 export async function teamsPage(el) {
   const users = await get('/api/users');
   const pwInfo = (u) => `${u.resetRequestedAt ? '<span class="chip bad">পাসওয়ার্ড ভুলে গেছে</span> ' : ''}<span class="muted">${u.passSetAt ? `পাসওয়ার্ড ${u.passSetBy === 'self' ? 'নিজে বদলেছে' : 'CEO সেট করেছেন'} · ${dateFmt(u.passSetAt)}` : 'পাসওয়ার্ড আগের সিস্টেমে সেট'}</span>`;
   const html = `<div class="page-head"><div><h1>টিম ও লগইন</h1><p>প্রতিটা টিমের একটা লগইন। মেম্বার যোগ/বাদ, টিম বদল, পাসওয়ার্ড সেট এখান থেকে।</p></div>
     <div class="row"><button class="btn" data-act="viewPw">${icon('key')} সব পাসওয়ার্ড দেখুন</button><button class="btn primary" data-act="addTeam">${icon('plus')} নতুন টিম</button></div></div>
-  <div class="tm-grid">${S.teams.map((t) => {
+  <div class="tm-grid">${S.teams.filter((t) => t.active !== false || !t.merge).map((t) => {
     const u = users.find((x) => x.teamId === t._id);
     const mem = S.members.filter((m) => m.teamId === t._id);
     const act = mem.filter((m) => m.active !== false).length;
@@ -119,6 +157,10 @@ export async function teamsPage(el) {
       <div class="tm-mem">${mem.map(memberCard).join('') || '<div class="small muted">কোনো মেম্বার নেই</div>'}</div>
       <button class="btn sm ghost tm-add" data-act="addMember" data-team="${t._id}">${icon('plus')} মেম্বার যোগ করুন</button></div>`;
   }).join('')}
+  ${S.teams.filter((t) => t.merge).map((t) => `<div class="card tm-card off" style="--tc:${t.color}"><div class="tm-head"><span class="tm-mark">${esc((t.name || '?').replace(/^Team\s+/i, '').trim()[0] || '?')}</span>
+    <div class="grow"><h2>${esc(t.name)}</h2><div class="tm-sub">${esc(t.merge.intoName || '')}-এ মার্জ করা · ${dateFmt(t.merge.since)} থেকে</div></div></div>
+    <p class="small muted">মেম্বার, ক্লায়েন্ট আর ${dateFmt(t.merge.since)} থেকের সেল এখন ${esc(t.merge.intoName || '')}-এ। আগের মাসের হিসাব রিপোর্টে "${esc(t.name)} (পুরনো)" নামে আছে।</p>
+    <button class="btn sm" data-act="unmerge" data-id="${t._id}">মার্জ বাতিল করে আলাদা করুন</button></div>`).join('')}
   <div class="card tm-card"><div class="tm-head"><span class="tm-mark" style="--tc:#18191B">${icon('shield')}</span><div class="grow"><h2>অন্যান্য লগইন</h2><div class="tm-sub">CEO আর Accounts</div></div></div>
     ${users.filter((u) => !u.teamId).map((u) => `<div class="tm-other"><span class="avatar">${icon(u.role === 'ceo' ? 'shield' : 'card')}</span><div class="grow"><b>${esc(u.name)}</b><div class="small muted">${esc(u.username)} · ${u.role === 'ceo' ? 'CEO' : 'Accounts — পেমেন্ট ভেরিফাই, রিফান্ড, বোনাস'}</div>${u.role !== 'ceo' ? `<div class="tiny" style="margin-top:3px">${pwInfo(u)}</div>` : ''}</div>${u.role !== 'ceo' ? `<button class="btn sm ${u.resetRequestedAt ? 'primary' : ''}" data-act="reset" data-id="${u._id}" data-user="${esc(u.username)}">${icon('key')} পাসওয়ার্ড সেট</button>` : ''}</div>`).join('')}</div></div>`;
   mount(el, html, {
@@ -137,10 +179,14 @@ export async function teamsPage(el) {
         body: `<form id="tf" class="form-grid"><label class="field">নাম<input name="name" value="${esc(t.name)}"></label><label class="field">রং<input type="color" name="color" value="${t.color}"></label>
           <label class="field full">ধরন<select name="mode"><option value="individual" ${t.mode === 'individual' ? 'selected' : ''}>ইন্ডিভিজুয়াল</option><option value="shared" ${t.mode === 'shared' ? 'selected' : ''}>শেয়ার্ড</option></select></label>
           <label class="row full"><input type="checkbox" name="active" ${t.active !== false ? 'checked' : ''}> সক্রিয়</label></form>`,
-        foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
-        onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { const f = m.querySelector('#tf'); await put('/api/teams/' + t._id, { ...formData(f), active: f.active.checked }); close(); refresh(); } catch (e) { errToast(e); } }; },
+        foot: `${t.kind !== 'ceo' && t.active !== false ? `<button class="btn" data-merge style="margin-right:auto">${icon('layers')} অন্য টিমে মার্জ</button>` : ''}<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>`,
+        onMount: (m, close) => {
+          m.querySelector('[data-ok]').onclick = async () => { try { const f = m.querySelector('#tf'); await put('/api/teams/' + t._id, { ...formData(f), active: f.active.checked }); close(); refresh(); } catch (e) { errToast(e); } };
+          const mg = m.querySelector('[data-merge]'); if (mg) mg.onclick = () => { close(); mergeTeam(t); };
+        },
       });
     },
+    unmerge: async (b) => { const t = teamById(b.dataset.id); if (!(await confirmBox(`${t.name} আবার আলাদা টিম হবে — মেম্বার, ক্লায়েন্ট, সেল আর লগইন আগের মতো ফিরে যাবে। ঠিক আছে?`))) return; try { await post('/api/teams/' + t._id + '/unmerge', {}); toast('আলাদা করা হয়েছে', 'ok'); refresh(); } catch (e) { errToast(e); } },
     reset: (b) => setPwModal(b.dataset.id, b.dataset.user, refresh),
     viewPw: () => viewPasswords(),
     toggleUser: async (b) => { await put('/api/users/' + b.dataset.id, { active: b.dataset.on !== '1' }); refresh(); },

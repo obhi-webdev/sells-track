@@ -28,7 +28,7 @@ export async function retentionPage(el) {
     <div class="rt-tools">
       <div class="rt-seg" id="rtSeg">${BUCKETS.map(([d, l]) => `<button data-min="${d}">${l}</button>`).join('')}</div>
       <div class="search grow">${icon('search')}<input id="rtQ" placeholder="নাম, পেজ বা নাম্বার"></div>
-      <select id="rtTeam"><option value="">সব টিম</option>${S.teams.filter((t) => t.kind !== 'ceo').map((t) => `<option value="${t._id}">${esc(t.name)}</option>`).join('')}</select>
+      <select id="rtTeam"><option value="">সব টিম</option>${S.teams.filter((t) => t.kind !== 'ceo' && t.active !== false).map((t) => `<option value="${t._id}">${esc(t.name)}</option>`).join('')}</select>
       <select id="rtSort"><option value="days">সবচেয়ে বেশি দিন চুপ</option><option value="value">সবচেয়ে বড় ক্লায়েন্ট</option><option value="recent">সম্প্রতি চুপ</option></select>
       <label class="rt-chk"><input type="checkbox" id="rtUn"> নক দেওয়া হয়নি</label>
       <label class="rt-chk"><input type="checkbox" id="rtRun" checked> চলমান সার্ভিস বাদ</label>
