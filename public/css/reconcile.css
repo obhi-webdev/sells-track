@@ -1,0 +1,78 @@
+/* মিলিয়ে দেখুন — old software vs Sales Track */
+.rc-setup { padding: 20px 22px; display: grid; gap: 18px; }
+.rc-step { display: flex; gap: 14px; align-items: flex-start; }
+.rc-step > .grow { min-width: 0; }
+.rc-step > .grow > b { display: block; font-size: 15px; margin: 3px 0 10px; }
+.rc-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.rc-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.rc-seg button { border: 0; background: none; padding: 7px 13px; border-radius: 9px; font: inherit; font-size: 13.5px; color: var(--muted); cursor: pointer; }
+.rc-seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+.rc-dates { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+.rc-dates input { width: auto; }
+.rc-drop { padding: 18px; }
+.rc-drop.over, .rc-drop.done { border-style: solid; }
+.rc-drop.done { background: color-mix(in srgb, var(--good) 8%, transparent); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.rc-drop.done .ico { color: var(--good); }
+.rc-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 12px; }
+.rc-map label { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.rc-map label.need small { color: var(--text); font-weight: 600; }
+.rc-map small { font-size: 12px; color: var(--muted); }
+.rc-map em { font-style: normal; font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 14px; }
+.rc-warn { color: var(--warn); margin: 8px 0 0; }
+.rc-go { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); padding-top: 14px; }
+.rc-go .btn { min-width: 180px; justify-content: center; }
+
+.rc-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0 12px; }
+.rc-sum > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 2px; box-shadow: var(--shadow); }
+.rc-sum small { color: var(--muted); font-size: 12.5px; }
+.rc-sum b { font-size: 22px; letter-spacing: -.01em; }
+.rc-sum span { font-size: 12px; color: var(--muted); }
+.rc-sum .good { border-color: color-mix(in srgb, var(--good) 40%, var(--border)); } .rc-sum .good b { color: var(--good); }
+.rc-sum .bad { border-color: color-mix(in srgb, var(--bad) 35%, var(--border)); } .rc-sum .bad b { color: var(--bad); }
+
+.rc-res { padding: 0; overflow: hidden; }
+.rc-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.rc-tools .search { flex: 1; min-width: 180px; }
+.rc-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.rc-tabs button { border: 0; background: none; font: inherit; font-size: 13.5px; padding: 7px 11px; border-radius: 9px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.rc-tabs button.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.rc-tabs em { font-style: normal; font-size: 11.5px; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--surface-2); color: var(--muted); text-align: center; }
+.rc-tabs em.bad { background: var(--bad-soft); color: var(--bad); } .rc-tabs em.warn { background: var(--warn-soft); color: var(--warn); } .rc-tabs em.good { background: var(--good-soft); color: var(--good); }
+.rc-list { display: grid; gap: 10px; padding: 14px; background: var(--surface-2); }
+.rc-row { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
+.rc-row.bad { border-left-color: var(--bad); } .rc-row.warn { border-left-color: var(--warn); } .rc-row.good { border-left-color: var(--good); }
+.rc-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.rc-tag .ico { width: 15px; height: 15px; }
+.rc-row.bad .rc-tag { color: var(--bad); } .rc-row.warn .rc-tag { color: var(--warn); }
+.rc-pair { display: grid; grid-template-columns: 1fr 28px 1fr; gap: 8px; align-items: stretch; }
+.rc-vs { display: grid; place-items: center; color: var(--faint); font-weight: 700; }
+.rc-vs .ico { width: 16px; height: 16px; }
+.rc-side { border-radius: 10px; padding: 9px 11px; background: var(--surface-2); display: grid; gap: 2px; min-width: 0; }
+.rc-side small { font-size: 11.5px; color: var(--muted); }
+.rc-side b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-side span { font-size: 13px; }
+.rc-side em { font-style: normal; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-side.none { border: 1.5px dashed color-mix(in srgb, var(--bad) 40%, var(--border)); background: transparent; align-content: center; }
+.rc-side.none b { color: var(--bad); font-weight: 600; }
+.rc-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.rc-foot b { color: var(--text); }
+.rc-iss { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-iss i { font-style: normal; font-size: 12px; padding: 3px 8px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); }
+.rc-empty { display: grid; justify-items: center; gap: 4px; padding: 34px 10px; color: var(--muted); text-align: center; }
+.rc-empty .ico { width: 34px; height: 34px; color: var(--good); }
+.rc-empty b { color: var(--text); }
+@media (max-width: 760px) {
+  .rc-setup { padding: 16px; }
+  .rc-step { gap: 10px; }
+  .rc-n { width: 26px; height: 26px; font-size: 13px; }
+  .rc-dates { flex-wrap: wrap; }
+  .rc-dates input { flex: 1; min-width: 0; }
+  .rc-map { grid-template-columns: 1fr 1fr; }
+  .rc-map select { min-width: 0; width: 100%; }
+  .rc-go .btn { width: 100%; }
+  .rc-sum { grid-template-columns: 1fr 1fr; }
+  .rc-sum b { font-size: 18px; }
+  .rc-pair { grid-template-columns: 1fr; }
+  .rc-vs { transform: rotate(90deg); height: 18px; }
+  .rc-tools .btn { width: 100%; justify-content: center; }
+}
