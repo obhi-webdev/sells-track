@@ -76,3 +76,13 @@
   .rc-vs { transform: rotate(90deg); height: 18px; }
   .rc-tools .btn { width: 100%; justify-content: center; }
 }
+.rc-api { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); background: linear-gradient(135deg, var(--accent-soft), transparent 70%); }
+.rc-api b { display: flex; align-items: center; gap: 6px; font-size: 14.5px; }
+.rc-api b .ico { width: 16px; height: 16px; color: var(--accent); }
+.rc-api small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.rc-api .btn { flex: none; }
+.rc-api.off { background: var(--surface-2); border-color: var(--border); }
+.rc-api.off b .ico { color: var(--faint); }
+.rc-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--faint); font-size: 12.5px; }
+.rc-or::before, .rc-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+@media (max-width: 760px) { .rc-api { flex-direction: column; align-items: stretch; } .rc-api .btn { width: 100%; justify-content: center; } }

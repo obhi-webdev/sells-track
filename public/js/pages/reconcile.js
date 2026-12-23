@@ -1,7 +1,7 @@
 // মিলিয়ে দেখুন — upload the old software's sales export (Excel/CSV), pick the dates, and see which
 // entry is missing in Sales Track, which is missing in the old software, and which differ.
 // Read-only: it only compares, it never adds or changes a sale.
-import { S, post, esc, tk, icon, mount, toast, errToast, withBusy, dateFmt } from '../ui.js';
+import { S, get, post, esc, tk, icon, mount, toast, errToast, withBusy, dateFmt } from '../ui.js';
 import { readSheet, cellDate, cellAmount } from './expense-scan.js';
 import { openSaleForm, openSaleDrawer } from './sales.js';
 
@@ -42,18 +42,22 @@ export async function reconcilePage(el) {
   let [from, to] = range('today');
   let box = el; // the page's live root once mounted
   mount(el, `
-  <div class="page-head"><div><h1>মিলিয়ে দেখুন</h1><p>পুরনো সফটওয়্যারের সেলস ফাইল দিন — কোন এন্ট্রি কোথায় মিস, এক নজরে ধরা পড়বে। এখানে কিছু বদলায় না, শুধু মেলায়।</p></div></div>
+  <div class="page-head"><div><h1>মিলিয়ে দেখুন</h1><p>পুরনো সফটওয়্যার (moasbd.xyz) আর Sales Track-এর সেল মিলিয়ে দেখুন — কোন এন্ট্রি কোথায় মিস, এক নজরে ধরা পড়বে। এখানে কিছু বদলায় না, শুধু মেলায়।</p></div></div>
   <div class="card rc-setup">
     <div class="rc-step"><span class="rc-n">১</span><div class="grow"><b>তারিখ বাছুন</b>
       <div class="rc-seg" id="rcSeg">${[['today', 'আজ'], ['yday', 'গতকাল'], ['two', 'গতকাল + আজ'], ['week', '৭ দিন'], ['month', 'এই মাস'], ['custom', 'নিজে বাছুন']].map(([k, l]) => `<button type="button" data-r="${k}" class="${k === 'today' ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="rc-dates" id="rcDates"><input type="date" id="rcFrom" value="${from}"><span>থেকে</span><input type="date" id="rcTo" value="${to}"></div></div></div>
-    <div class="rc-step"><span class="rc-n">২</span><div class="grow"><b>পুরনো সফটওয়্যারের ফাইল দিন</b>
+    <div class="rc-step"><span class="rc-n">২</span><div class="grow"><b>পুরনো সফটওয়্যারের সেল আনুন</b>
+      <div class="rc-api" id="rcApi"><div class="grow"><b>${icon('zap')} <span id="rcSrc">moasbd.xyz</span> থেকে সরাসরি</b><small id="rcApiNote">ফাইল নামাতে হবে না — বাটন চাপলেই ওই তারিখের ইনভয়েস টেনে এনে মিলিয়ে দেবে</small></div>
+        <button class="btn primary" data-act="api" id="rcApiBtn">${icon('zap')} এনে মিলিয়ে দেখুন</button></div>
+      <div class="rc-or"><span>অথবা Excel / CSV ফাইল দিন</span></div>
       <label class="xdrop rc-drop" id="rcDrop"><input type="file" accept=".xlsx,.xls,.csv" id="rcFile" hidden>${icon('upload', 'ico')}<b id="rcFileName">Excel / CSV ফাইল বাছাই করুন বা এখানে টেনে আনুন</b><small>কোন কলামে কী আছে নিজে থেকে ধরবে, দরকার হলে নিচে বদলে দিন</small></label>
       <div id="rcMap"></div></div></div>
     <div class="rc-go"><button class="btn primary" data-act="run" id="rcRun" disabled>${icon('checkCircle')} মিলিয়ে দেখুন</button></div>
   </div>
   <div id="rcOut"></div>`, {
     run: (b) => withBusy(b, run),
+    api: (b) => withBusy(b, runApi),
     tab: (b) => { st.tab = b.dataset.t; draw(); },
     add: (b) => { const r = find(b.dataset.i); openSaleForm({ clientId: (r && r.client && r.client.id) || '', onSaved: () => toast('সেল যোগ হয়েছে — আবার মিলিয়ে দেখুন', 'ok') }); },
     open: (b) => openSaleDrawer(b.dataset.id),
@@ -109,6 +113,23 @@ export async function reconcilePage(el) {
     st.tab = 'problems'; draw();
     $('#rcOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  async function runApi() {
+    from = $('#rcFrom').value; to = $('#rcTo').value;
+    const note = $('#rcApiNote'); note.textContent = 'পুরনো সফটওয়্যার থেকে ইনভয়েস আনা হচ্ছে… প্রথমবার একটু সময় লাগতে পারে';
+    try {
+      const o = await get(`/api/reconcile/old?from=${from}&to=${to}`);
+      note.textContent = `${o.rows.length}টা ইনভয়েস পাওয়া গেছে${o.cancelled ? ` (${o.cancelled}টা বাতিল ইনভয়েস বাদ)` : ''} — মেলানো হচ্ছে…`;
+      if (!o.rows.length) { note.textContent = 'এই তারিখে পুরনো সফটওয়্যারে কোনো ইনভয়েস পাওয়া যায়নি'; }
+      st.res = await post('/api/reconcile', { from, to, rows: o.rows.length ? o.rows : [{ i: 0, client: '', amount: 0 }] });
+      st.res.source = o.source; st.tab = 'problems'; draw();
+      note.textContent = `শেষবার আনা হয়েছে: ${o.rows.length}টা ইনভয়েস · ${new Date().toLocaleTimeString('bn-BD', { hour: 'numeric', minute: '2-digit' })}`;
+      $('#rcOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { note.textContent = e.message || 'আনা যায়নি'; throw e; }
+  }
+  get('/api/reconcile/old/status').then((s) => {
+    if (s.source) $('#rcSrc').textContent = s.source;
+    if (!s.configured) { $('#rcApi').classList.add('off'); $('#rcApiBtn').disabled = true; $('#rcApiNote').textContent = 'API key বসানো নেই — Render → Environment-এ OLD_SOFTWARE_KEY যোগ করলে চালু হবে'; }
+  }).catch(() => {});
   const find = (i) => st.res.missingHere.find((x) => String(x.old.i) === String(i));
 
   function oldBox(o) {
