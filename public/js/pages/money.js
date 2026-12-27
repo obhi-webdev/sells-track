@@ -150,50 +150,6 @@ export async function targetsPage(el) {
   });
 }
 
-// ======================= BUDGET & WEEKLY BURN =======================
-export async function budgetPage(el) {
-  const teamId = isStaff() ? S.team : '';
-  const list = await get('/api/budget' + qs({ month: S.month, teamId }));
-  const ceo = isCeo();
-  const canBurn = S.user.role !== 'accounts';
-  const html = `
-  <div class="page-head"><div><h1>মার্কেটিং বাজেট</h1><p>${monthName(S.month)} · প্রতি সপ্তাহে একবার কত ডলার বার্ন হলো এন্ট্রি দিন (সপ্তাহ শুরু শনিবার)</p></div>
-    ${ceo ? `<button class="btn primary" data-act="saveBudgets">${icon('check')} বাজেট সেভ</button>` : ''}</div>
-  <div class="grid ${list.length > 1 ? 'g2' : ''}">${list.map((b) => `
-    <div class="card"><div class="card-head"><h2 class="row"><i class="dot" style="background:${b.color}"></i>${esc(b.teamName)}</h2>
-      ${ceo ? `<label class="row small">বাজেট $<input type="number" data-budget="${b.teamId}" value="${b.usd || ''}" style="width:100px;height:32px"></label>` : `<span class="chip accent">বাজেট ${usd(b.usd)}</span>`}</div>
-      <div class="row between"><span><b class="num" style="font-size:1.4em">${usd(b.burned)}</b> <span class="muted">বার্ন</span></span><span class="muted">বাকি ${usd(b.left)}</span></div>
-      <div style="margin:8px 0 14px">${barHtml(b.pct, b.pct >= 100 ? 'bad' : b.pct >= 80 ? 'warn' : 'good')}</div>
-      <div class="grid g3 small" style="margin-bottom:12px"><div><div class="muted">নতুন ক্লায়েন্ট</div><b>${b.newClients}</b></div><div><div class="muted">খরচ/নতুন ক্লায়েন্ট</div><b>${b.costPerClient != null ? usd(b.costPerClient) : '—'}</b></div><div><div class="muted">Return</div><b>${b.returnOnBudget != null ? b.returnOnBudget + 'x' : '—'}</b></div></div>
-      <table class="t"><thead><tr><th>সপ্তাহ</th><th class="num">ডলার</th><th>নোট</th><th></th></tr></thead><tbody>
-        ${b.burns.length ? b.burns.map((x) => `<tr><td>${dateFmt(x.weekStart)}${x.overBudget ? ` <span class="chip ${x.approved ? '' : 'bad'}">${x.approved ? 'ওভার — অ্যাপ্রুভড' : 'বাজেট ছাড়িয়েছে'}</span>` : ''}</td><td class="num"><b>${usd(x.usd)}</b></td><td class="small">${esc(x.note || '')} ${x.proof ? `<a href="${esc(x.proof)}" target="_blank">প্রমাণ</a>` : ''}</td>
-          <td class="right">${ceo && x.overBudget && !x.approved ? `<button class="btn sm" data-act="approve" data-id="${x._id}">অ্যাপ্রুভ</button>` : ''}${canBurn ? `<button class="btn sm icon ghost danger" data-act="delBurn" data-id="${x._id}">${icon('trash')}</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="4" class="muted small">এখনো কোনো এন্ট্রি নেই</td></tr>'}
-      </tbody></table>
-      ${canBurn ? `<form class="row" data-burn="${b.teamId}" style="margin-top:12px"><input type="date" name="date" value="${S.today.startsWith(S.month) ? S.today : S.month + '-01'}" style="width:auto"><input type="number" name="usd" step="0.01" placeholder="ডলার $" style="width:110px" required><input name="note" placeholder="কোন ক্যাম্পেইন, নোট" class="grow"><input type="file" name="proof" accept="image/*" class="hide-m" style="width:auto;padding-top:6px"><button class="btn primary">এন্ট্রি দিন</button></form>
-        <div class="tiny faint" style="margin-top:6px">একই সপ্তাহে আবার এন্ট্রি দিলে আগেরটা আপডেট হবে।</div>` : ''}
-    </div>`).join('') || '<div class="card empty">কোনো টিম নেই</div>'}</div>`;
-  mount(el, html, {
-    saveBudgets: (b) => withBusy(b, async () => {
-      for (const i of document.querySelectorAll('[data-budget]')) await put('/api/budgets', { month: S.month, teamId: i.dataset.budget, usd: i.value || 0 });
-      toast('বাজেট সেভ হয়েছে', 'ok'); refresh();
-    }),
-    approve: async (b) => { await put(`/api/burns/${b.dataset.id}/approve`); refresh(); },
-    delBurn: async (b) => { if (await confirmBox('এন্ট্রি মুছবেন?')) { await del('/api/burns/' + b.dataset.id); refresh(); } },
-  }, (root) => {
-    root.querySelectorAll('[data-burn]').forEach((f) => f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = f.querySelector('button');
-      await withBusy(btn, async () => {
-        try {
-          const d = formData(f); const file = f.querySelector('[name=proof]').files[0];
-          const r = await post('/api/burns', { teamId: f.dataset.burn, date: d.date, usd: d.usd, note: d.note, proof: file ? await uploadImage(file) : '' });
-          toast(r.overBudget ? 'সেভ হয়েছে — তবে বাজেট ছাড়িয়ে গেছে, CEO অ্যাপ্রুভাল লাগবে' : 'সেভ হয়েছে', r.overBudget ? 'err' : 'ok'); refresh();
-        } catch (err) { errToast(err); }
-      });
-    }));
-  });
-}
-
 // ======================= APPROVALS (CEO) =======================
 export async function approvalsPage(el) {
   const [refunds, budgets, reports, pays] = await Promise.all([get('/api/refunds'), get('/api/budget' + qs({ month: S.month })), get('/api/reports' + qs({ month: S.month })), get('/api/payments?unverified=1')]);
@@ -204,7 +160,7 @@ export async function approvalsPage(el) {
   const html = `<div class="page-head"><div><h1>অ্যাপ্রুভাল</h1><p>যেসব কাজে আপনার সিদ্ধান্ত দরকার</p></div></div>
   <div class="grid g2">
     ${sec('রিফান্ড রিকোয়েস্ট', pr.length, pr.length ? pr.map((r) => `<div class="list-item"><div class="grow"><b>${tk(r.amount)}</b> · ${esc(r.clientName)} <span class="small muted">(${esc(r.teamName)})</span><div class="small muted">${esc(REASONS[r.reasonType] || '')} — ${esc(r.reason || '')}</div></div><button class="btn sm primary" data-act="rApprove" data-id="${r._id}">অ্যাপ্রুভ</button><button class="btn sm" data-act="rReject" data-id="${r._id}">রিজেক্ট</button></div>`).join('') : '<div class="small muted">কিছু নেই</div>')}
-    ${sec('বাজেট ছাড়িয়ে যাওয়া বার্ন', ob.length, ob.length ? ob.map((x) => `<div class="list-item"><div class="grow"><b>${esc(x.teamName)}</b> · সপ্তাহ ${dateFmt(x.weekStart)}<div class="small muted">${usd(x.usd)} — মোট ${usd(x.burned)} / বাজেট ${usd(x.budget)}</div></div><button class="btn sm primary" data-act="bApprove" data-id="${x._id}">অ্যাপ্রুভ</button></div>`).join('') : '<div class="small muted">কিছু নেই</div>')}
+    ${sec('বাজেট ছাড়িয়ে যাওয়া বার্ন', ob.length, ob.length ? ob.map((x) => `<div class="list-item"><div class="grow"><b>${esc(x.teamName)}</b> · ${dateFmt(x.from || x.weekStart)}${(x.to || x.date) && (x.to || x.date) !== (x.from || x.weekStart) ? ' – ' + dateFmt(x.to || x.date) : ''}<div class="small muted">${usd(x.usd)} — মোট ${usd(x.burned)} / বাজেট ${usd(x.budget)}</div></div><button class="btn sm primary" data-act="bApprove" data-id="${x._id}">অ্যাপ্রুভ</button></div>`).join('') : '<div class="small muted">কিছু নেই</div>')}
     ${sec('মাসিক রিপোর্ট রিভিউ', rs.length, rs.length ? rs.map((r) => `<div class="list-item"><div class="grow"><b>${esc(r.teamName)}</b><div class="small muted">সাবমিট ${dateFmt(r.report.submittedAt)}</div></div><a class="btn sm" href="#/reports">দেখুন</a></div>`).join('') : '<div class="small muted">কিছু নেই</div>')}
     ${sec('পেমেন্ট ভেরিফিকেশন', pays.length, pays.length ? `<div class="small">${pays.length}টা পেমেন্ট (${tk(pays.reduce((a, p) => a + p.amount, 0))}) ভেরিফাই বাকি।</div><a class="btn sm" style="margin-top:10px" href="#/payments?unverified=1">ভেরিফাই করুন</a>` : '<div class="small muted">কিছু নেই</div>')}
   </div>`;
