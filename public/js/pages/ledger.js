@@ -6,129 +6,142 @@ import { openSaleDrawer } from './sales.js';
 const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
 const KIND = { bank: ['ব্যাংক', 'banknote'], mobile: ['মোবাইল ব্যাংকিং', 'phone'], cash: ['ক্যাশ', 'wallet'], other: ['অন্যান্য', 'layers'] };
 const SRC = { sale: 'সেল', expense: 'খরচ রুম', manual: 'হাতে দেওয়া' };
-const LS = 'mst.ledger';
+const LS = 'mst.ledger2';
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const money = (n) => tk(n);
+const dShort = (d) => dateFmt(d).replace(/\s\d{4}$/, '');
 const signed = (n) => (n < 0 ? '−' : '') + tk(Math.abs(n));
 const loadState = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } };
 const saveState = (s) => { try { localStorage.setItem(LS, JSON.stringify(s)); } catch { /* storage off */ } };
 
-function rangeOf(k, start) {
-  const t = new Date((S.today || iso(new Date())) + 'T00:00:00');
-  const add = (n) => { const x = new Date(t); x.setDate(x.getDate() + n); return iso(x); };
-  if (k === 'today') return [add(0), add(0)];
-  if (k === 'week') return [add(-6), add(0)];
-  if (k === 'month') return [iso(new Date(t.getFullYear(), t.getMonth(), 1)), add(0)];
-  if (k === 'last') return [iso(new Date(t.getFullYear(), t.getMonth() - 1, 1)), iso(new Date(t.getFullYear(), t.getMonth(), 0))];
-  if (k === 'all') return [start, add(0)];
-  return null;
-}
+const bdTime = (iso) => { if (!iso) return ''; const d = new Date(new Date(iso).getTime() + 6 * 36e5); const h = d.getUTCHours(); return `${(h % 12) || 12}:${pad(d.getUTCMinutes())} ${h < 12 ? 'AM' : 'PM'}`; };
+const shift = (day, n) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 export async function ledgerPage(el) {
-  const st = { range: 'month', account: '', dir: '', src: '', q: '', ...loadState() };
-  let [from, to] = st.range === 'custom' && st.from ? [st.from, st.to] : rangeOf(st.range, '2000-01-01') || rangeOf('month');
-  const L = await get('/api/ledger' + qs({ from, to, account: st.account, dir: st.dir, src: st.src, q: st.q }));
+  const saved = loadState();
+  const st = { mode: 'day', day: S.today, from: '', to: '', account: '', tab: 'statement', q: '', ...saved };
+  if (st.mode === 'day' && (!st.day || st.dayFor !== S.today)) { st.day = S.today; st.dayFor = S.today; }
+  let from; let to;
+  if (st.mode === 'day') { from = st.day; to = st.day; }
+  else if (st.mode === 'month') { from = S.today.slice(0, 8) + '01'; to = S.today; }
+  else if (st.mode === 'all') { from = '2000-01-01'; to = S.today; }
+  else { from = st.from || S.today; to = st.to || S.today; }
+  const L = await get('/api/ledger' + qs({ from, to, account: st.account, q: st.q, limit: 3000 }));
   if (!L.setup) return intro(el);
-  if (st.range === 'all') { from = L.start; }
+  from = L.from; to = L.to;
+  if (st.mode === 'day' && st.day < L.start) { st.day = L.start; }
   const accName = (id) => (L.accounts.find((a) => a._id === id) || {}).name || 'অনির্ধারিত';
   const T = L.totals;
   const sel = L.accounts.find((a) => a._id === st.account);
+  const rowsAsc = [...L.rows].reverse();
+  const real = rowsAsc.filter((r) => !r.transfer);
+  const outs = real.filter((r) => r.dir === 'out'); const ins = real.filter((r) => r.dir === 'in');
+  const trs = rowsAsc.filter((r) => r.transfer && (st.account || r.dir === 'out'));
+  const sumOf = (list) => list.reduce((x, r) => x + r.amount, 0);
+  const one = from === to;
+  const period = one ? dateFmt(from) : `${dateFmt(from)} – ${dateFmt(to)}`;
   let box = el;
 
-  // rows grouped by day (newest first)
-  const days = []; let cur = null;
-  for (const r of L.rows) { if (!cur || cur.date !== r.date) { cur = { date: r.date, rows: [], in: 0, out: 0 }; days.push(cur); } cur.rows.push(r); if (!(r.transfer && !st.account)) cur[r.dir] += r.amount; }
-
-  const rowHtml = (r) => {
-    const credit = r.dir === 'in' && !(r.transfer && !st.account); const debit = r.dir === 'out' && !(r.transfer && !st.account);
-    const click = r.src === 'sale' ? `data-act="sale" data-id="${r.saleId}"` : r.src === 'manual' ? `data-act="edit" data-id="${r.entryId}"` : `data-act="exp"`;
-    return `<tr class="lg-r ${r.transfer ? 'tr' : ''}" ${click}>
-      <td class="lg-d">${esc(r.party || r.title)}${r.party ? `<small>${esc(r.title)}</small>` : ''}
-        <div class="lg-tags"><span class="lg-src ${r.src}">${r.transfer ? 'ট্রান্সফার' : r.adjust ? 'সমন্বয়' : SRC[r.src]}</span>${r.team ? `<span>${esc(r.team)}</span>` : ''}${r.ref ? `<span>${esc(r.ref)}</span>` : ''}${r.unverified ? '<span class="warn">যাচাই হয়নি</span>' : ''}${r.moved ? '<span>হাতে সরানো</span>' : ''}${r.note && r.src !== 'sale' ? `<span class="note">${esc(r.note)}</span>` : ''}${(r.proofs || []).length ? `<span>${icon('image')} ${r.proofs.length}</span>` : ''}</div></td>
-      <td class="lg-a">${esc(r.transfer && !st.account ? `${accName(r.account)} → ${esc(r.title.replace(/^ট্রান্সফার → /, ''))}` : accName(r.account))}${r.method && r.src !== 'manual' && r.method.toLowerCase() !== accName(r.account).toLowerCase() ? `<small>${esc(r.method)}</small>` : ''}</td>
-      <td class="num cr">${credit ? money(r.amount) : r.transfer && !st.account ? `<span class="faint">${money(r.amount)}</span>` : ''}</td>
-      <td class="num dr">${debit ? money(r.amount) : ''}</td>
+  // ---------- statement (oldest first, like a bank passbook)
+  const openBal = sel ? sel.open : T.open; const closeBal = sel ? sel.close : T.close;
+  const stmtRow = (r) => {
+    const neutral = r.transfer && !st.account;
+    const trTo = r.transfer ? (r.dir === 'out' ? r.title.replace(/^ট্রান্সফার → /, '') : r.title.replace(/^ট্রান্সফার ← /, '')) : '';
+    const click = r.src === 'sale' ? `data-act="sale" data-id="${r.saleId}"` : r.src === 'manual' ? `data-act="edit" data-id="${r.entryId}"` : 'data-act="exp"';
+    return `<tr class="lg-r ${neutral ? 'tr' : ''}" ${click}>
+      <td class="lg-tm">${bdTime(r.at)}</td>
+      <td class="lg-d"><b>${esc(r.transfer ? (neutral ? `${accName(r.account)} → ${trTo}` : r.dir === 'out' ? `${trTo}-এ পাঠানো` : `${trTo} থেকে এসেছে`) : r.party || r.title)}</b>
+        <small>${esc(r.transfer ? 'ট্রান্সফার' + (r.party || r.note ? ' · ' + (r.party || r.note) : '') : r.party ? r.title : SRC[r.src])}${!st.account && !r.transfer ? ` · <span class="lg-acn">${esc(accName(r.account))}</span>` : ''}${r.ref ? ' · ' + esc(r.ref) : ''}${r.unverified ? ' · <span class="warn">যাচাই হয়নি</span>' : ''}${r.moved ? ' · হাতে সরানো' : ''}</small></td>
+      <td class="num cr">${!neutral && r.dir === 'in' ? money(r.amount) : ''}</td>
+      <td class="num dr">${!neutral && r.dir === 'out' ? money(r.amount) : neutral ? `<span class="faint">${money(r.amount)}</span>` : ''}</td>
       <td class="num bal ${r.bal < 0 ? 'neg' : ''}">${signed(r.bal)}${r.src !== 'manual' ? `<button class="lg-mv" data-act="move" data-ref="${esc(r.id)}" title="শুধু এই লেনদেনের অ্যাকাউন্ট বদলান">${icon('edit')}</button>` : ''}</td></tr>`;
   };
+  let lastDay = '';
+  const stmt = `<table class="lg-t lg-st"><thead><tr><th>${one ? 'সময়' : 'তারিখ'}</th><th>বিবরণ</th><th class="num">ঢুকেছে</th><th class="num">বেরিয়েছে</th><th class="num">ব্যালেন্স</th></tr></thead><tbody>
+    <tr class="lg-ob"><td></td><td><b>শুরুর ব্যালেন্স</b><small>${dateFmt(from)} সকালে${sel ? ' · ' + esc(sel.name) : ' · সব অ্যাকাউন্ট মিলিয়ে'}</small></td><td></td><td></td><td class="num bal">${signed(openBal)}</td></tr>
+    ${rowsAsc.map((r) => { const h = !one && r.date !== lastDay ? `<tr class="lg-day"><td colspan="5">${dateFmt(r.date)}</td></tr>` : ''; lastDay = r.date; return h + stmtRow(r); }).join('') || `<tr><td colspan="5" class="lg-empty">${st.q ? 'এই খোঁজে কিছু পাওয়া যায়নি' : 'এই সময়ে কোনো লেনদেন নেই'}</td></tr>`}
+    <tr class="lg-ob end"><td></td><td><b>শেষ ব্যালেন্স</b><small>${dateFmt(to)}${one && to === S.today ? ' · এখন পর্যন্ত' : ''}</small></td><td class="num cr">${money(sel ? sel.in : T.in)}</td><td class="num dr">${money(sel ? sel.out : T.out)}</td><td class="num bal ${closeBal < 0 ? 'neg' : ''}">${signed(closeBal)}</td></tr>
+  </tbody></table>`;
 
-  const brk = (title, list, cls) => {
-    const max = Math.max(1, ...list.map((x) => x.amount));
-    return `<div class="card lg-brk"><h3>${title}</h3>${list.length ? list.slice(0, 8).map((x) => `<div class="lg-bi"><span>${esc(x.name)}</span><b>${money(x.amount)}</b><i class="${cls}" style="width:${(x.amount / max) * 100}%"></i></div>`).join('') : '<p class="muted small">এই সময়ে কিছু নেই</p>'}</div>`;
+  // ---------- grouped lists
+  const grouped = (list, keyOf, emptyTxt) => {
+    const g = new Map(); list.forEach((r) => { const k = keyOf(r); if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
+    const groups = [...g.entries()].map(([k, rs]) => ({ k, rs, sum: sumOf(rs) })).sort((x, y) => y.sum - x.sum);
+    return groups.length ? groups.map((x) => `<div class="lg-grp"><div class="lg-gh"><b>${esc(x.k)}</b><span>${x.rs.length}টা</span><em>${money(x.sum)}</em></div>
+      ${x.rs.map((r) => `<div class="lg-gi" ${r.src === 'sale' ? `data-act="sale" data-id="${r.saleId}"` : r.src === 'manual' ? `data-act="edit" data-id="${r.entryId}"` : 'data-act="exp"'}><span class="lg-gt">${one ? bdTime(r.at) : dShort(r.date)}</span><span class="lg-gn">${esc(r.party || r.title)}${r.note && r.src !== 'sale' ? `<small>${esc(r.note)}</small>` : ''}</span><span class="lg-ga">${esc(accName(r.account))}${r.method && r.method.toLowerCase() !== accName(r.account).toLowerCase() ? `<small>${esc(r.method)}</small>` : ''}</span><b>${money(r.amount)}</b></div>`).join('')}</div>`).join('') : `<div class="lg-empty">${emptyTxt}</div>`;
   };
+  const tabs = [['statement', 'স্টেটমেন্ট', rowsAsc.length], ['out', 'খরচ', outs.length], ['in', 'জমা', ins.length], ['tr', 'ট্রান্সফার', trs.length]];
+  const body = st.tab === 'out' ? `<div class="lg-gtot">মোট খরচ <b class="dr">${money(sumOf(outs))}</b></div>${grouped(outs, (r) => r.cat || 'অন্যান্য', 'এই সময়ে কোনো খরচ নেই')}`
+    : st.tab === 'in' ? `<div class="lg-gtot">মোট জমা <b class="cr">${money(sumOf(ins))}</b></div>${grouped(ins, (r) => (r.src === 'sale' ? r.team || 'সেল' : r.cat || 'অন্যান্য জমা'), 'এই সময়ে কোনো জমা নেই')}`
+    : st.tab === 'tr' ? `<div class="lg-gtot">মোট ট্রান্সফার <b>${money(sumOf(trs))}</b></div>${trs.length ? trs.map((r) => `<div class="lg-gi" data-act="edit" data-id="${r.entryId}"><span class="lg-gt">${one ? bdTime(r.at) : dShort(r.date)}</span><span class="lg-gn">${esc(r.dir === 'out' ? accName(r.account) : r.title.replace(/^ট্রান্সফার ← /, ''))} → ${esc(r.dir === 'out' ? r.title.replace(/^ট্রান্সফার → /, '') : accName(r.account))}${r.party || r.note ? `<small>${esc(r.party || r.note)}</small>` : ''}</span><span class="lg-ga"></span><b>${money(r.amount)}</b></div>`).join('') : '<div class="lg-empty">এই সময়ে কোনো ট্রান্সফার নেই — bKash থেকে City-তে টাকা আনলে উপরের <b>ট্রান্সফার</b> বাটন দিয়ে দিন</div>'}`
+    : stmt;
 
+  const mapHot = L.issues.some((x) => x.k === 'map' || x.k === 'unmapped');
   mount(el, `
-  <div class="page-head"><div><h1>লেজার</h1><p>${dateFmt(L.start)} থেকে শুরু · সেলের পেমেন্ট আর খরচ নিজে থেকে ঢোকে, বাকিটা নিজে দিন</p></div>
+  <div class="page-head"><div><h1>লেজার</h1><p>${dateFmt(L.start)} থেকে শুরু · সেলের পেমেন্ট আর খরচ রুমের খরচ নিজে থেকে বসে</p></div>
     <div class="lg-acts"><button class="btn" data-act="add" data-t="in">${icon('plus')} জমা</button><button class="btn" data-act="add" data-t="out">${icon('plus')} খরচ</button><button class="btn primary" data-act="add" data-t="transfer">${icon('arrowRight')} ট্রান্সফার</button><button class="btn icon" data-act="setup" title="সেটআপ">${icon('gear')}</button></div></div>
 
   <div class="lg-bar">
-    <div class="lg-seg">${[['today', 'আজ'], ['week', '৭ দিন'], ['month', 'এই মাস'], ['last', 'গত মাস'], ['all', 'শুরু থেকে'], ['custom', 'নিজে বাছুন']].map(([k, l]) => `<button type="button" data-act="range" data-r="${k}" class="${st.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div class="lg-dates ${st.range === 'custom' ? '' : 'hide'}"><input type="date" id="lgF" value="${from}" min="${L.start}"><span>–</span><input type="date" id="lgT" value="${to}"><button class="btn sm" data-act="custom">দেখুন</button></div>
+    <div class="lg-dnav ${st.mode === 'day' ? 'on' : ''}"><button class="btn sm icon ghost" data-act="day" data-n="-1" title="আগের দিন">${icon('chevLeft')}</button><button type="button" class="lg-dlab" data-act="mode" data-m="day">${st.mode === 'day' ? (from === S.today ? 'আজ · ' : '') + dateFmt(from) : 'দিন ধরে'}</button><button class="btn sm icon ghost lg-next" data-act="day" data-n="1" title="পরের দিন" ${st.mode === 'day' && from >= S.today ? 'disabled' : ''}>${icon('chevLeft')}</button></div>
+    <div class="lg-seg">${[['month', 'এই মাস'], ['all', 'শুরু থেকে'], ['custom', 'তারিখ বাছুন']].map(([k, l]) => `<button type="button" data-act="mode" data-m="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="lg-dates ${st.mode === 'custom' ? '' : 'hide'}"><input type="date" id="lgF" value="${from}" min="${L.start}"><span>–</span><input type="date" id="lgT" value="${to}"><button class="btn sm" data-act="custom">দেখুন</button></div>
   </div>
 
-  ${L.issues.length ? `<div class="card lg-iss"><div class="lg-ish">${icon('alert')} <b>যা চোখে পড়ছে</b><span>${L.issues.length}টা</span></div>${L.issues.map((x) => `<div class="lg-isr ${x.level}"><i></i><p>${esc(x.t)}</p>${x.btn ? `<button class="btn sm" data-act="fix" data-k="${x.act}" data-id="${esc(x.id || '')}">${esc(x.btn)}</button>` : ''}</div>`).join('')}</div>` : ''}
+  ${L.issues.length ? `<details class="card lg-iss" ${L.issues.some((x) => x.level === 'bad') ? 'open' : ''}><summary class="lg-ish">${icon('alert')} <b>যা চোখে পড়ছে</b><span>${L.issues.length}টা</span></summary>${L.issues.map((x) => `<div class="lg-isr ${x.level}"><i></i><p>${esc(x.t)}</p>${x.btn ? `<button class="btn sm" data-act="fix" data-k="${x.act}" data-id="${esc(x.id || '')}">${esc(x.btn)}</button>` : ''}</div>`).join('')}</details>` : ''}
 
-  <div class="lg-sum">
-    <div><small>শুরুর ব্যালেন্স</small><b>${signed(T.open)}</b><span>${dateFmt(from)}</span></div>
-    <div class="in"><small>জমা · ক্রেডিট</small><b>+${money(T.in)}</b><span>সেল ${money(T.sales)}${T.manualIn ? ` · হাতে ${money(T.manualIn)}` : ''}</span></div>
-    <div class="out"><small>খরচ · ডেবিট</small><b>−${money(T.out)}</b><span>খরচ রুম ${money(T.expenses)}${T.manualOut ? ` · হাতে ${money(T.manualOut)}` : ''}</span></div>
-    <div class="close"><small>শেষ ব্যালেন্স</small><b>${signed(T.close)}</b><span>${dateFmt(to)} · নিট ${T.in - T.out >= 0 ? '+' : '−'}${money(Math.abs(T.in - T.out))}</span></div>
-  </div>
-
-  <div class="lg-two">
   <div class="card lg-acl">
-    <div class="lg-ch"><b>অ্যাকাউন্ট</b><span>${dateFmt(from)}${from !== to ? ' – ' + dateFmt(to) : ''}</span></div>
-    <table class="lg-at"><thead><tr><th>অ্যাকাউন্ট</th><th class="num">শুরু</th><th class="num">জমা</th><th class="num">খরচ</th><th class="num">ব্যালেন্স</th><th></th></tr></thead><tbody>
+    <div class="lg-ch"><b>অ্যাকাউন্টের হিসাব</b><span>${period}</span></div>
+    <div class="table-wrap"><table class="lg-at"><thead><tr><th>অ্যাকাউন্ট</th><th class="num">শুরুতে ছিল</th><th class="num">ঢুকেছে</th><th class="num">বেরিয়েছে</th><th class="num">এখন আছে</th><th></th></tr></thead><tbody>
     ${L.accounts.map((a) => `<tr class="${st.account === a._id ? 'on' : ''} ${a.virtual ? 'virt' : ''}" data-act="acc" data-id="${a._id}">
-      <td><span class="lg-an"><span class="lg-ai">${icon((KIND[a.kind] || KIND.other)[1])}</span><span><b>${esc(a.name)}</b>${a.virtual ? '<small class="warn">মাধ্যম বসানো বাকি</small>' : a.lastCheck ? `<small class="${Math.abs(a.lastCheck.diff) < 1 ? 'ok' : 'bad'}">${Math.abs(a.lastCheck.diff) < 1 ? 'মিলেছে' : signed(a.lastCheck.diff) + ' পার্থক্য'} · ${dateFmt(a.lastCheck.date)}</small>` : a.number ? `<small>${esc(a.number)}</small>` : ''}</span></span></td>
-      <td class="num muted">${signed(a.open)}</td><td class="num in">${a.in ? '+' + money(a.in) : '—'}</td><td class="num out">${a.out ? '−' + money(a.out) : '—'}</td>
+      <td><span class="lg-an"><span class="lg-ai">${icon((KIND[a.kind] || KIND.other)[1])}</span><span><b>${esc(a.name)}</b>${a.virtual ? '<small class="warn">মাধ্যম বসানো বাকি</small>' : a.lastCheck ? `<small class="${Math.abs(a.lastCheck.diff) < 1 ? 'ok' : 'bad'}">${Math.abs(a.lastCheck.diff) < 1 ? 'মিলেছে' : signed(a.lastCheck.diff) + ' পার্থক্য'} · ${dateFmt(a.lastCheck.date)}</small>` : ''}</span></span></td>
+      <td class="num muted">${signed(a.open)}</td>
+      <td class="num in">${a.in ? '+' + money(a.in) : '—'}${a.tin ? `<small>ট্রান্সফার ${money(a.tin)}</small>` : ''}</td>
+      <td class="num out">${a.out ? '−' + money(a.out) : '—'}${a.tout ? `<small>ট্রান্সফার ${money(a.tout)}</small>` : ''}</td>
       <td class="num bal ${a.close < 0 ? 'neg' : ''}">${signed(a.close)}</td>
       <td class="lg-rowact">${a.virtual ? '' : `<button class="btn sm icon ghost" data-act="tr" data-id="${a._id}" title="এখান থেকে ট্রান্সফার">${icon('arrowRight')}</button><button class="btn sm icon ghost" data-act="check" data-id="${a._id}" title="আসল ব্যালেন্সের সাথে মিলান">${icon('checkCircle')}</button>`}</td></tr>`).join('')}
-    </tbody><tfoot><tr class="${st.account ? '' : 'on'}" data-act="acc" data-id=""><td><b>মোট</b></td><td class="num">${signed(T.open)}</td><td class="num in">+${money(T.in)}</td><td class="num out">−${money(T.out)}</td><td class="num bal">${signed(T.close)}</td><td></td></tr></tfoot></table>
-  </div>
-  <div class="card lg-mth ${L.issues.some((x) => x.k === 'map' || x.k === 'unmapped') ? 'hot' : ''}" id="lgMap">
-    <div class="lg-ch"><b>পেমেন্ট মাধ্যম → অ্যাকাউন্ট</b>${L.methods.some((m) => m.suggest && m.suggest !== m.account) ? '<button class="btn sm" data-act="applyAll">সব আন্দাজ বসান</button>' : ''}</div>
-    <p class="small muted">সেল বা খরচে যে মাধ্যম লেখা হয়, তার টাকা কোন অ্যাকাউন্টে উঠবে-নামবে। বদলালে সাথে সাথে পুরো লেজার ঠিক হয়ে যায়।</p>
-    <div class="lg-ml">${L.methods.map((m) => `<div class="lg-mr ${m.account === '_unmapped' ? 'none' : ''}">
-      <span><b>${esc(m.method)}</b><small>${m.n}টা · ${m.in ? '+' + money(m.in) : ''}${m.in && m.out ? ' ' : ''}${m.out ? '−' + money(m.out) : ''}</small></span>
-      <select data-map="${esc(m.method)}"><option value="">— অনির্ধারিত —</option>${L.accounts.filter((a) => !a.virtual).map((a) => `<option value="${a._id}" ${a._id === m.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
-      ${m.suggest && m.suggest !== m.account ? `<button class="lg-sug" data-act="sug" data-m="${esc(m.method)}" data-id="${m.suggest}" title="এটা বসান">আন্দাজ: ${esc(accName(m.suggest))}</button>` : ''}</div>`).join('') || '<p class="small muted">এই সময়ে সেল বা খরচের কোনো লেনদেন নেই</p>'}</div>
-  </div>
+    </tbody><tfoot><tr class="${st.account ? '' : 'on'}" data-act="acc" data-id=""><td><b>সব মিলিয়ে</b></td><td class="num">${signed(T.open)}</td><td class="num in">+${money(T.in)}</td><td class="num out">−${money(T.out)}</td><td class="num bal ${T.close < 0 ? 'neg' : ''}">${signed(T.close)}</td><td></td></tr></tfoot></table></div>
   </div>
 
   <div class="card lg-book">
     <div class="lg-tools">
-      <div class="lg-tabs">${[['', 'সব'], ['in', 'জমা'], ['out', 'খরচ']].map(([k, l]) => `<button type="button" data-act="dir" data-d="${k}" class="${st.dir === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <select id="lgSrc"><option value="">সব উৎস</option>${Object.entries(SRC).map(([k, l]) => `<option value="${k}" ${st.src === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <div class="search">${icon('search')}<input id="lgQ" placeholder="নাম, TrxID বা খাত খুঁজুন" value="${esc(st.q)}"></div>
-      <button class="btn sm" data-act="csv">${icon('download')} CSV</button><button class="btn sm" data-act="print">${icon('print')} প্রিন্ট</button>
+      <div class="lg-tabs">${tabs.map(([k, l, n]) => `<button type="button" data-act="tab" data-t="${k}" class="${st.tab === k ? 'on' : ''}">${l}<em>${n}</em></button>`).join('')}</div>
+      ${sel ? `<span class="lg-selc">${esc(sel.name)} <button data-act="acc" data-id="" title="সব অ্যাকাউন্ট">${icon('x')}</button></span>` : ''}
+      <div class="search">${icon('search')}<input id="lgQ" placeholder="নাম, TrxID বা খাত" value="${esc(st.q)}"></div>
+      <button class="btn sm icon" data-act="csv" title="CSV">${icon('download')}</button><button class="btn sm icon" data-act="print" title="প্রিন্ট">${icon('print')}</button>
     </div>
-    ${sel ? `<div class="lg-selh">${esc(sel.name)} · শুরুর ব্যালেন্স ${signed(sel.open)} → শেষ ${signed(sel.close)}</div>` : ''}
-    <div class="table-wrap"><table class="lg-t"><thead><tr><th>বিবরণ</th><th>অ্যাকাউন্ট</th><th class="num">ক্রেডিট (জমা)</th><th class="num">ডেবিট (খরচ)</th><th class="num">ব্যালেন্স</th></tr></thead>
-      <tbody>${days.map((d) => `<tr class="lg-day"><td colspan="2">${dateFmt(d.date)}</td><td class="num">${d.in ? '+' + money(d.in) : ''}</td><td class="num">${d.out ? '−' + money(d.out) : ''}</td><td></td></tr>${d.rows.map(rowHtml).join('')}`).join('') || `<tr><td colspan="5" class="lg-empty">${st.q || st.dir || st.src ? 'এই খোঁজে কিছু পাওয়া যায়নি' : 'এই সময়ে কোনো লেনদেন নেই'}</td></tr>`}</tbody></table></div>
-    ${L.total > L.rows.length ? `<p class="small muted lg-more">সবচেয়ে নতুন ${L.rows.length}টা দেখাচ্ছে (মোট ${L.total}টা) — সময় ছোট করে বাকিগুলো দেখুন</p>` : ''}
+    <div class="lg-body">${body}</div>
+    ${L.total > L.rows.length ? `<p class="small muted lg-more">সবচেয়ে নতুন ${L.rows.length}টা দেখাচ্ছে (মোট ${L.total}টা)</p>` : ''}
   </div>
 
-  <div class="lg-brks">${brk('জমা কোথা থেকে', L.inBy, 'in')}${brk('খরচ কোথায় গেল', L.outBy, 'out')}</div>`, {
-    range: (b) => { st.range = b.dataset.r; if (st.range === 'custom') { box.querySelector('.lg-dates').classList.remove('hide'); box.querySelectorAll('.lg-seg button').forEach((x) => x.classList.toggle('on', x === b)); return; } save(); },
-    custom: () => { const f = box.querySelector('#lgF').value; const t = box.querySelector('#lgT').value; if (!f || !t || t < f) return toast('তারিখ ঠিক করুন', 'err'); Object.assign(st, { range: 'custom', from: f, to: t }); save(); },
-    acc: (b) => { st.account = b.dataset.id; save(); },
+  <details class="card lg-mth ${mapHot ? 'hot' : ''}" id="lgMap" ${mapHot ? 'open' : ''}>
+    <summary class="lg-ch"><b>পেমেন্ট মাধ্যম কোন অ্যাকাউন্টে যায়</b>${L.methods.some((m) => m.suggest && m.suggest !== m.account) ? '<button class="btn sm" data-act="applyAll">সব আন্দাজ বসান</button>' : `<span>${L.methods.length}টা মাধ্যম</span>`}</summary>
+    <p class="small muted">সেল বা খরচে যে মাধ্যম লেখা হয়, তার টাকা কোন অ্যাকাউন্টে ওঠে-নামে। বদলালে পুরো লেজার সাথে সাথে ঠিক হয়।</p>
+    <div class="lg-ml">${L.methods.map((m) => `<div class="lg-mr ${m.account === '_unmapped' ? 'none' : ''}">
+      <span><b>${esc(m.method)}</b><small>${m.n}টা${m.in ? ' · +' + money(m.in) : ''}${m.out ? ' · −' + money(m.out) : ''}</small></span>
+      <select data-map="${esc(m.method)}"><option value="">— অনির্ধারিত —</option>${L.accounts.filter((a) => !a.virtual).map((a) => `<option value="${a._id}" ${a._id === m.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+      ${m.suggest && m.suggest !== m.account ? `<button class="lg-sug" data-act="sug" data-m="${esc(m.method)}" data-id="${m.suggest}">আন্দাজ: ${esc(accName(m.suggest))} — বসান</button>` : ''}</div>`).join('') || '<p class="small muted" style="padding:0 16px">এই সময়ে সেল বা খরচের লেনদেন নেই</p>'}</div>
+  </details>`, {
+    mode: (b) => { st.mode = b.dataset.m; if (st.mode === 'day') st.day = st.day || S.today; if (st.mode === 'custom') { box.querySelector('.lg-dates').classList.remove('hide'); box.querySelectorAll('.lg-seg button').forEach((x) => x.classList.toggle('on', x === b)); return; } save(); },
+    day: (b) => { const base = st.mode === 'day' ? from : S.today; const d = shift(base, Number(b.dataset.n)); if (d > S.today || d < L.start) return; Object.assign(st, { mode: 'day', day: d, dayFor: S.today }); save(); },
+    custom: () => { const f = box.querySelector('#lgF').value; const t = box.querySelector('#lgT').value; if (!f || !t || t < f) return toast('তারিখ ঠিক করুন', 'err'); Object.assign(st, { mode: 'custom', from: f, to: t }); save(); },
+    acc: (b) => { st.account = st.account === b.dataset.id ? '' : b.dataset.id; if (st.account) st.tab = 'statement'; save(); },
+    tab: (b) => { st.tab = b.dataset.t; save(); },
     check: (b, e) => { e.stopPropagation(); checkModal(L.accounts.find((a) => a._id === b.dataset.id)); },
-    dir: (b) => { st.dir = b.dataset.d; save(); },
     add: (b) => entryModal(L, null, { type: b.dataset.t || 'in', accountId: st.account }),
     tr: (b, e) => { e.stopPropagation(); entryModal(L, null, { type: 'transfer', accountId: b.dataset.id }); },
     fix: (b) => {
       const k = b.dataset.k;
-      if (k === 'map') box.querySelector('#lgMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      else if (k === 'acc') { st.account = b.dataset.id; save(); }
-      else if (k === 'src') { st.src = b.dataset.id; save(); }
+      if (k === 'map') { const d = box.querySelector('#lgMap'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      else if (k === 'acc') { st.account = b.dataset.id; st.tab = 'statement'; save(); }
+      else if (k === 'src') { st.tab = 'in'; save(); }
       else if (k === 'exp') location.hash = '#/expense';
       else if (k === 'check') checkModal(L.accounts.find((a) => a._id === b.dataset.id));
     },
-    sug: async (b) => { await put('/api/ledger/map', { method: b.dataset.m, accountId: b.dataset.id }); toast(`${b.dataset.m} → ${accName(b.dataset.id)}`, 'ok'); refresh(); },
-    applyAll: async () => { for (const m of L.methods.filter((x) => x.suggest && x.suggest !== x.account)) await put('/api/ledger/map', { method: m.method, accountId: m.suggest }); toast('আন্দাজগুলো বসানো হয়েছে', 'ok'); refresh(); },
+    sug: async (b, e) => { e.stopPropagation(); await put('/api/ledger/map', { method: b.dataset.m, accountId: b.dataset.id }); toast(`${b.dataset.m} → ${accName(b.dataset.id)}`, 'ok'); refresh(); },
+    applyAll: async (b, e) => { e.stopPropagation(); for (const m of L.methods.filter((x) => x.suggest && x.suggest !== x.account)) await put('/api/ledger/map', { method: m.method, accountId: m.suggest }); toast('আন্দাজগুলো বসানো হয়েছে', 'ok'); refresh(); },
     move: (b, e) => { e.stopPropagation(); moveModal(L, L.rows.find((r) => r.id === b.dataset.ref)); },
-    edit: async (b) => { const r = L.rows.find((x) => x.entryId === b.dataset.id); entryModal(L, r); },
+    edit: (b) => { const r = L.rows.find((x) => x.entryId === b.dataset.id); if (r) entryModal(L, r); },
     sale: (b) => openSaleDrawer(b.dataset.id),
     exp: () => { location.hash = '#/expense'; },
     setup: () => setupModal(),
@@ -137,14 +150,13 @@ export async function ledgerPage(el) {
   }, (root) => {
     box = root;
     root.querySelectorAll('[data-map]').forEach((x) => { x.onchange = async () => { try { await put('/api/ledger/map', { method: x.dataset.map, accountId: x.value }); toast('বসানো হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); } }; });
-    const srcSel = root.querySelector('#lgSrc'); if (srcSel) srcSel.onchange = () => { st.src = srcSel.value; save(); };
     const qi = root.querySelector('#lgQ'); let tmr;
     if (qi) {
       qi.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => { st.q = qi.value.trim(); save(); }, 500); };
       if (st.q) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
     }
   });
-  function save() { saveState({ range: st.range, from: st.from, to: st.to, account: st.account, dir: st.dir, src: st.src, q: st.q }); refresh(); }
+  function save() { saveState({ mode: st.mode, day: st.day, dayFor: st.dayFor || S.today, from: st.from, to: st.to, account: st.account, tab: st.tab, q: st.q }); refresh(); }
 }
 
 function intro(el) {
