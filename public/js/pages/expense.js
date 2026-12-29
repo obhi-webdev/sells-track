@@ -57,6 +57,7 @@ function formHtml(m, e = {}) {
         <label class="field">ভ্যান্ডর<select name="vendorId"><option value="">— বাছাই করুন —</option>${m.vendors.map((v) => `<option value="${v._id}" ${v._id === e.vendorId ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
         <label class="field">সার্ভিস <span class="hint">ঐচ্ছিক</span><select name="serviceId"><option value="">—</option>${m.services.map((s) => `<option value="${s._id}" data-v="${s.vendorIds.join(' ')}" ${s._id === e.serviceId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
       </div>
+      ${m.ceo ? `<label class="field">ডলার ($) <span class="hint xusd-h">ভ্যান্ডরের রেটে নিজে থেকে হিসাব হয়</span><input name="usd" type="number" step="0.01" min="0" value="${e.usd || ''}" placeholder="0"></label>` : '<p class="small muted xusd-note">ডলারের পরিমাণ ভ্যান্ডরের রেটে নিজে থেকে হিসাব হবে</p>'}
     </div>
     <div class="xk xk-refund ${cat && cat.kind === 'refund' ? '' : 'hide'}">
       <div class="xf-row2">
@@ -82,6 +83,16 @@ function wireForm(root, m) {
     f.querySelector('.xk-payee').classList.toggle('hide', k === 'refund');
   };
   f.categoryId.addEventListener('change', sync); sync();
+  // CEO: dollars follow amount ÷ vendor's buying rate until typed by hand
+  let usdTyped = !!(f.usd && f.usd.value);
+  const autoUsd = () => {
+    if (!f.usd || usdTyped) return;
+    const v = m.vendors.find((x) => x._id === f.vendorId.value); const a = Number(f.amount.value);
+    f.usd.value = v && v.rate && a > 0 ? Math.round((a / v.rate) * 100) / 100 : '';
+    const h = f.querySelector('.xusd-h'); if (h) h.textContent = v && v.rate ? `৳${v.rate} রেটে` : 'ভ্যান্ডরের রেটে নিজে থেকে হিসাব হয়';
+  };
+  if (f.usd) { f.usd.addEventListener('input', () => { usdTyped = !!f.usd.value; }); f.amount.addEventListener('input', autoUsd); f.vendorId.addEventListener('change', autoUsd); }
+  f.__autoUsd = autoUsd;
   f.vendorId.addEventListener('change', () => { // vendor's own services first
     const v = f.vendorId.value;
     [...f.serviceId.options].forEach((o) => { if (o.value) o.hidden = !!v && !!o.dataset.v && !o.dataset.v.split(' ').includes(v); });
@@ -140,6 +151,7 @@ function fill(f, m, r) {
     if (vc) { f.categoryId.value = vc.value; f.vendorId.value = r.vendorId; }
   } else if (r.payee) f.payee.value = r.payee;
   if (r.note && !f.note.value) f.note.value = r.note;
+  if (f.usd && r.usd) f.usd.value = r.usd; else if (f.__autoUsd) f.__autoUsd();
 }
 function openForm(m, e, done) {
   modal({
@@ -163,7 +175,7 @@ async function employeeView(el, m) {
   const t = m.today;
   const [mine, all] = await Promise.all([get('/api/expenses/mine'), get('/api/expenses' + qs({ kind: 'vendor', from: addDays(t, -59), to: t }))]);
   const mineIds = new Set(mine.map((x) => x._id));
-  const html = `<div class="page-head"><div><h1>ভ্যান্ডর পেমেন্ট</h1><p>ডলার কেনা বা ভ্যান্ডরকে টাকা দিলে এখানে জমা দিন — সবাই দেখতে পারে</p></div><button class="btn" data-act="voice">${icon('mic')} ভয়েসে বলুন</button></div>
+  const html = `<div class="page-head"><div><h1>খরচ ও ভ্যান্ডর পেমেন্ট</h1><p>ডলার কেনা, ভ্যান্ডর বা অফিসের যেকোনো খরচ এখানে দিন — ভ্যান্ডর পেমেন্ট সবাই দেখে, অন্য খরচ শুধু আপনি আর CEO</p></div><button class="btn" data-act="voice">${icon('mic')} ভয়েসে বলুন</button></div>
   <div class="xgrid">
     <div class="card"><div class="card-head"><h2>${icon('plus', 'ico')} ভ্যান্ডর পেমেন্ট যোগ করুন</h2></div>${formHtml(m)}
       <div class="row" style="margin-top:12px"><button class="btn primary" data-act="submit">${icon('check')} জমা দিন</button></div></div>
@@ -863,3 +875,9 @@ const askPassword = () => new Promise((res) => {
     },
   });
 });
+
+// The phone tab bar's + button: open the expense form from any page
+export async function quickExpense() {
+  const m = await get('/api/expense/meta');
+  openForm(m, null, () => window.dispatchEvent(new Event('mst:refresh')));
+}

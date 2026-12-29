@@ -140,15 +140,15 @@ const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => set
 // Never throws: if nothing can be read it returns { failed, reason } with the picture kept, so it can be typed by hand.
 export async function readShot(file, meta, onProgress) {
   let dataUrl = null;
-  try { dataUrl = await shrink(file); } catch { /* e.g. iPhone HEIC on a Windows PC */ }
+  try { dataUrl = await shrink(file, 1100, 0.74); } catch { /* e.g. iPhone HEIC on a Windows PC */ }
   if (!dataUrl && meta.ai && file.size < 4.5e6) { try { dataUrl = await asDataUrl(file); } catch { /* ignore */ } }
   if (!dataUrl) return { failed: true, reason: 'এই ছবি খোলা যায়নি (HEIC?) — স্ক্রিনশটটা PNG/JPG হিসেবে দিন', dataUrl: null };
   if (meta.ai) {
     for (let t = 0; t < 2; t++) { // one retry when the AI is busy
       const r = await post('/api/expense/scan', { dataUrl }).catch(() => null);
       if (r && r.ai) {
-        const v = matchVendor(`${r.payee || ''} ${r.note || ''}`, meta.vendors);
-        return { ...r, method: matchMethod(r.method || '', meta.methods) || r.method || '', vendorId: v ? v._id : '', dataUrl, via: 'AI' };
+        const v = r.vendorId ? { _id: r.vendorId } : matchVendor(`${r.app || ''} ${r.payee || ''} ${r.note || ''}`, meta.vendors);
+        return { ...r, method: matchMethod(r.method || '', meta.methods) || r.method || '', vendorId: v ? v._id : '', dataUrl, via: r.vendorName ? `AI (${r.vendorName} চেনা গেছে${r.ms ? ', ' + (r.ms / 1000).toFixed(1) + 's' : ''})` : 'AI' };
       }
       if (r && r.ai === false && !r.busy) break;
     }

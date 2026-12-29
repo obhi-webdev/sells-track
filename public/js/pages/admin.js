@@ -205,7 +205,8 @@ export async function vendorsPage(el) {
     <div class="small muted">প্রতি ডলারে মার্জিন: ৳${(rate - v.currentRate).toFixed(2)} (${(((rate - v.currentRate) / rate) * 100).toFixed(1)}%)</div>
     <table class="t" style="margin-top:10px"><thead><tr><th>কবে থেকে</th><th class="num">রেট</th></tr></thead><tbody>${[...(v.rates || [])].reverse().map((r) => `<tr><td>${dateFmt(r.from)}</td><td class="num">৳${r.rate}</td></tr>`).join('')}</tbody></table>
     <form class="row" data-rate="${v._id}" style="margin-top:12px"><input type="number" step="0.01" name="rate" placeholder="নতুন রেট ৳" style="width:130px" required><input type="date" name="from" value="${S.today}" style="width:auto"><button class="btn">রেট আপডেট</button></form>
-    <div class="tiny faint" style="margin-top:6px">পুরানো সেলের হিসাব পুরানো রেটেই থাকবে।</div></div>`).join('') || '<div class="card empty"><div class="big">💵</div>এখনো কোনো ভ্যান্ডর নেই। ডলার সেলের আগে অন্তত একটা যোগ করুন।</div>'}</div>
+    <div class="tiny faint" style="margin-top:6px">পুরানো সেলের হিসাব পুরানো রেটেই থাকবে। খরচে এই ভ্যান্ডরকে টাকা দিলে ডলার এই রেটে নিজে থেকে হিসাব হয়।</div>
+    <form class="row" data-kw="${v._id}" style="margin-top:12px"><input name="keywords" value="${esc(v.keywords || '')}" placeholder="স্ক্রিনশট চেনার শব্দ: যেমন shopperg, শপারজি, 017xxxxxxxx" style="flex:1;min-width:0"><button class="btn sm">সেভ</button></form></div>`).join('') || '<div class="card empty"><div class="big">💵</div>এখনো কোনো ভ্যান্ডর নেই। ডলার সেলের আগে অন্তত একটা যোগ করুন।</div>'}</div>
   ${unitSection()}`;
   mount(el, html, {
     addUnit: () => unitForm(null),
@@ -215,9 +216,14 @@ export async function vendorsPage(el) {
       foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>',
       onMount: (m, close) => { m.querySelector('[data-ok]').onclick = async () => { try { await post('/api/vendors', formData(m.querySelector('#vf'))); close(); refresh(); } catch (e) { errToast(e); } }; },
     }),
-  }, (root) => root.querySelectorAll('[data-rate]').forEach((f) => f.addEventListener('submit', async (e) => {
-    e.preventDefault(); try { await post(`/api/vendors/${f.dataset.rate}/rate`, formData(f)); toast('রেট আপডেট হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); }
-  })));
+  }, (root) => {
+    root.querySelectorAll('[data-rate]').forEach((f) => f.addEventListener('submit', async (e) => {
+      e.preventDefault(); try { await post(`/api/vendors/${f.dataset.rate}/rate`, formData(f)); toast('রেট আপডেট হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); }
+    }));
+    root.querySelectorAll('[data-kw]').forEach((f) => f.addEventListener('submit', async (e) => {
+      e.preventDefault(); try { await put(`/api/vendors/${f.dataset.kw}`, formData(f)); toast('সেভ হয়েছে — এই শব্দ থাকলে স্ক্রিনশট এই ভ্যান্ডরের ধরা হবে', 'ok'); refresh(); } catch (err) { errToast(err); }
+    }));
+  });
 }
 
 // ---------- panel services: likes / followers / reviews ----------

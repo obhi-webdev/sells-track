@@ -7,7 +7,11 @@ import { ceoAiPage } from './pages/ceoai.js';
 import { smsPage } from './pages/sms.js';
 import { paymentsPage, targetsPage, approvalsPage } from './pages/money.js';
 import { budgetPage } from './pages/budget.js';
-import { ledgerPage } from './pages/ledger.js';
+import { ledgerPage, quickLedgerEntry } from './pages/ledger.js';
+import { dollarsPage, requestModal as dollarRequest, startDollarWatch, stopDollarWatch } from './pages/dollars.js';
+import { quickExpense } from './pages/expense.js';
+import { dockHtml, renderDock, syncDock } from './dock.js';
+import { showNewYear, todayLabel } from './newyear.js';
 import { refundsPage } from './pages/refunds.js';
 import { reportsPage, printPage } from './pages/reports.js';
 import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
@@ -42,7 +46,8 @@ const ROUTES = {
   refunds: { page: refundsPage, title: 'রিফান্ড রুম' },
   targets: { page: targetsPage, title: 'টার্গেট ও বোনাস' },
   budget: { page: budgetPage, title: 'মার্কেটিং বাজেট' },
-  ledger: { page: ledgerPage, title: 'লেজার', ceo: true },
+  ledger: { page: ledgerPage, title: 'লেজার', ledger: true },
+  dollars: { page: dollarsPage, title: 'ডলার টপ-আপ' },
   reports: { page: reportsPage, title: 'রিপোর্টিং রুম' },
   approvals: { page: approvalsPage, title: 'অ্যাপ্রুভাল', ceo: true },
   teams: { page: teamsPage, title: 'টিম ও লগইন', ceo: true },
@@ -63,23 +68,23 @@ function navFor() {
   const r = S.user.role;
   const L = (h, ic, lbl, extra = '') => ({ h, ic, lbl, extra });
   if (r === 'ceo') return [
-    ['', '', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['', '', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('dollars', 'dollar', 'ডলার টপ-আপ'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['সেলস', 'sales', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('retention', 'undo', 'পুরোনো ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('reconcile', 'checkCircle', 'মিলিয়ে দেখুন')]],
     ['টিম ও পুরস্কার', 'trophy', [L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('targets', 'target', 'টার্গেট ও বোনাস')]],
     ['হিসাব', 'wallet', [L('ledger', 'banknote', 'লেজার'), L('expense', 'receipt', 'খরচ', 'expense'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', 'gear', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
   if (r === 'accounts') return [
-    ['', '', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
-    ['হিসাব', 'wallet', [L('sales', 'sales', 'সব সেলস'), L('reconcile', 'checkCircle', 'মিলিয়ে দেখুন'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট', 'expense')]],
+    ['', '', [L('', 'home', 'ওভারভিউ'), L('payments', 'card', 'পেমেন্ট ভেরিফাই', 'payments'), L('dollars', 'dollar', 'ডলার টপ-আপ'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['হিসাব', 'wallet', [...(S.settings && S.settings.ledgerAccess ? [L('ledger', 'banknote', 'লেজার')] : []), L('sales', 'sales', 'সব সেলস'), L('reconcile', 'checkCircle', 'মিলিয়ে দেখুন'), L('clients', 'users', 'ক্লায়েন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('targets', 'target', 'বোনাস'), L('budget', 'wallet', 'বাজেট'), L('expense', 'receipt', 'খরচ ও ভ্যান্ডর', 'expense')]],
     ['টিম ও পুরস্কার', 'trophy', [L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা')]],
     ['', '', [L('settings', 'gear', 'সেটিংস')]],
   ];
   return [
-    ['', '', [L('', 'home', 'ড্যাশবোর্ড'), L('sales', 'sales', 'সেলস'), L('leads', 'funnel', 'লিড রুম'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
+    ['', '', [L('', 'home', 'ড্যাশবোর্ড'), L('sales', 'sales', 'সেলস'), L('dollars', 'dollar', 'ডলার রিকোয়েস্ট'), L('leads', 'funnel', 'লিড রুম'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['ক্লায়েন্ট', 'users', [L('clients', 'users', 'ক্লায়েন্ট'), L('sms', 'send', 'SMS রুম'), L('refunds', 'undo', 'রিফান্ড')]],
     ['টিম ও পুরস্কার', 'trophy', [L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('targets', 'target', 'টার্গেট ও বোনাস'), L('team', 'team', 'টিম ও প্রোফাইল')]],
-    ['হিসাব', 'wallet', [L('expense', 'receipt', 'ভ্যান্ডর পেমেন্ট'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('reports', 'report', 'রিপোর্টিং রুম')]],
+    ['হিসাব', 'wallet', [L('expense', 'receipt', 'খরচ ও ভ্যান্ডর'), L('budget', 'wallet', 'বাজেট ও বার্ন'), L('reports', 'report', 'রিপোর্টিং রুম')]],
     ['', '', [L('settings', 'gear', 'সেটিংস')]],
   ];
 }
@@ -211,9 +216,6 @@ function shell() {
   const r = S.user.role;
   const nav = navHtml();
   const sub = r === 'ceo' ? 'CEO পোর্টাল' : r === 'accounts' ? 'Accounts পোর্টাল' : esc(team ? team.name : '');
-  const bottom = r === 'accounts'
-    ? [['', 'home', 'হোম'], ['payments', 'card', 'পেমেন্ট'], ['sales', 'sales', 'সেলস'], ['tasks', 'check', 'টাস্ক'], ['_more', 'menu', 'আরও']]
-    : [['', 'home', 'হোম'], ['sales', 'sales', 'সেলস'], ['_new', 'plus', 'নতুন সেল'], [r === 'ceo' ? 'approvals' : 'tasks', r === 'ceo' ? 'inbox' : 'check', r === 'ceo' ? 'অ্যাপ্রুভাল' : 'টাস্ক'], ['_more', 'menu', 'আরও']];
   document.getElementById('root').innerHTML = `
   <div class="app">
     <aside class="sidebar" id="sidebar">
@@ -230,7 +232,8 @@ function shell() {
     <div class="main">
       <header class="topbar no-print">
         <button class="btn ghost icon menu-btn" data-act="menu" aria-label="মেনু">${icon('menu')}</button>
-        <div class="title grow" id="pageTitle"></div>
+        <div class="tt-wrap grow"><div class="title" id="pageTitle"></div><small class="tb-dm">${todayLabel()}</small></div>
+        <span class="tb-date" title="আজ">${icon('calendar')}<span class="tb-dl">${todayLabel()}</span><span class="tb-ds">${todayLabel(true)}</span></span>
         <input type="month" id="monthPick" value="${S.month}" title="মাস" style="width:auto;height:36px">
         ${isStaff() ? `<select id="teamPick" class="hide-m" style="width:auto;height:36px">${teamOptions(S.team)}</select>` : ''}
         ${r !== 'accounts' ? `<button class="btn primary hide-m" data-act="newSale">${icon('plus')} নতুন সেল</button>` : ''}
@@ -239,13 +242,13 @@ function shell() {
       <main class="content" id="view"></main>
     </div>
   </div>
-  <nav class="bottom-nav no-print">${bottom.map(([h, ic, lbl]) => `<a href="${h.startsWith('_') ? '#' : '#/' + h}" ${h === '_new' ? 'class="fab" data-act="newSale"' : h === '_more' ? 'data-act="menu"' : `data-nav="${h}"`}>${icon(ic)}<span>${lbl}</span></a>`).join('')}</nav>`;
+  ${dockHtml()}`;
   const root = document.getElementById('root');
   // Bind the shell's click handlers ONCE. The shell is rebuilt after full-screen pages (invoice view);
   // binding again stacked a second listener, so the bell opened and closed on one tap and "নতুন সেল" opened twice.
   if (!root._shellBound) { root._shellBound = true; bind(root, {
     myPw: () => changePwModal(),
-    logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); stopChat(); shellMounted = false; location.hash = '#/login'; render(); },
+    logout: async () => { await post('/api/auth/logout'); Object.keys(sessionStorage).filter((k) => k.startsWith('mst.offerPop.')).forEach((k) => sessionStorage.removeItem(k)); S.user = null; S.liveOffer = null; stopLiveFeed(); stopChat(); stopDollarWatch(); shellMounted = false; location.hash = '#/login'; render(); },
     menu: () => toggleSidebar(),
     navSec: (b) => {
       const sec = b.closest('.nav-sec'); if (document.documentElement.hasAttribute('data-rail') && window.innerWidth > 860) { applyRail(false); try { localStorage.setItem(RAIL_KEY, '0'); } catch { /* */ } }
@@ -260,12 +263,24 @@ function shell() {
   document.getElementById('monthPick').onchange = (e) => { if (!e.target.value) return; S.month = e.target.value; localStorage.setItem('mst.month', S.month); render(); };
   const tp = document.getElementById('teamPick');
   if (tp) tp.onchange = (e) => { S.team = e.target.value; render(); };
-  wireBottomNav();
+  renderDock(navFor().flatMap(([, , links]) => links).map((l) => ({ h: l.h, ic: l.ic, lbl: l.lbl.replace(/ ও .*$/, '') })), dockRun);
   try { applyRail(localStorage.getItem(RAIL_KEY) === '1'); } catch { /* */ }
   wireRailTips();
   syncModeSeg();
   if (!document._alertsOutside) { document._alertsOutside = true; document.addEventListener('click', (e) => { if (!e.target.closest('.rel')) { const m = document.getElementById('alertMenu'); if (m) m.classList.add('hide'); } }); }
   shellMounted = true;
+}
+// what the phone tab bar's + button does
+async function dockRun(k) {
+  try {
+    if (k === '_menu') return toggleSidebar();
+    if (k === 'sale') return openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } });
+    if (k === 'expense') return await quickExpense();
+    if (k === 'dollar') return dollarRequest();
+    if (k === 'credit') return await quickLedgerEntry('in');
+    if (k === 'debit') return await quickLedgerEntry('out');
+    if (k === 'task') { location.hash = '#/tasks'; return; }
+  } catch (e) { toast(e.message || 'খোলা গেল না', 'err'); }
 }
 function toggleSidebar(force) {
   const sb = document.getElementById('sidebar');
@@ -358,7 +373,7 @@ export async function render() {
   }
   if (name === 'login') { location.hash = '#/'; return; }
   const def = ROUTES[name] || ROUTES[''];
-  if ((def.ceo && !isCeo()) || (def.staff && !isStaff())) { location.hash = '#/'; return; }
+  if ((def.ceo && !isCeo()) || (def.staff && !isStaff()) || (def.ledger && !(isCeo() || (S.user && S.user.role === 'accounts' && S.settings && S.settings.ledgerAccess)))) { location.hash = '#/'; return; }
   if (def.bare) {
     shellMounted = false;
     const root = document.getElementById('root');
@@ -371,7 +386,7 @@ export async function render() {
   document.getElementById('pageTitle').textContent = `${def.title} · ${monthName(S.month)}`;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
   openActiveSec(); syncModeSeg();
-  moveNavDrop();
+  moveNavDrop(); syncDock();
   { const am = document.getElementById('alertMenu'); if (am) am.classList.add('hide'); }
 
   const mp = document.getElementById('monthPick'); if (mp && mp.value !== S.month) mp.value = S.month;
@@ -395,7 +410,7 @@ export async function render() {
   }
   loadAlerts();
   mountLeaderboard(document.getElementById('lbSide'));
-  markNav(); showOfferPopup(); startOfferWatcher(); flushCeleb(); startLiveFeed(); startChat();
+  markNav(); syncDock(); showOfferPopup(); startOfferWatcher(); flushCeleb(); startLiveFeed(); startChat(); startDollarWatch(); showNewYear();
 }
 
 // New page → close any open pop-up (it would otherwise float over the next page)
