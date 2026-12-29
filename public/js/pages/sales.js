@@ -543,6 +543,29 @@ export async function openSaleForm({ sale = null, clientId = '', leadId = '', on
 }
 
 // ======================= SALE DRAWER =======================
+// CEO-only: fix a payment that was entered wrong — the method most of all (bKash CEO ↔ bKash Nafi)
+export function editPaymentModal(p, done) {
+  if (!p) return;
+  const pm = [...new Set([...(S.settings.paymentMethods || []), p.method].filter(Boolean))];
+  modal({
+    title: 'পেমেন্ট এডিট',
+    body: `<form id="epF" class="form-grid">
+      <label class="field">মাধ্যম<select name="method">${pm.map((x) => `<option ${x === p.method ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label class="field">টাকা<input name="amount" type="number" step="0.01" min="1" value="${p.amount}"></label>
+      <label class="field">তারিখ<input name="date" type="date" value="${p.date}"></label>
+      <label class="field">TrxID<input name="trxId" value="${esc(p.trxId || '')}"></label>
+      <label class="field full">নোট<input name="note" value="${esc(p.note || '')}" placeholder="কেন বদলানো হলো (ঐচ্ছিক)"></label></form>
+      ${(p.edits || []).length ? `<div class="small muted" style="margin-top:12px"><b>আগের এডিট</b>${p.edits.slice().reverse().map((e) => `<div>${dateFmt(e.at.slice(0, 10))} · ${esc(e.by)}: ${e.changes.map((c) => `${esc(c.field)} ${esc(String(c.from))} → ${esc(String(c.to))}`).join(', ')}</div>`).join('')}</div>` : ''}
+      <p class="small muted" style="margin-top:10px">মাধ্যম বদলালে লেজারে টাকাটা সাথে সাথে ঠিক অ্যাকাউন্টে চলে যাবে। সব বদল অ্যাক্টিভিটি লগে থাকে।</p>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ করুন</button>',
+    onMount: (m, close) => {
+      m.querySelector('[data-ok]').onclick = (ev) => withBusy(ev.target, async () => {
+        try { await put('/api/payments/' + p._id, formData(m.querySelector('#epF'))); toast('পেমেন্ট ঠিক করা হয়েছে', 'ok'); close(); if (done) done(); } catch (err) { errToast(err); }
+      });
+    },
+  });
+}
+
 export async function openSaleDrawer(id) {
   const s = await get('/api/sales/' + id);
   const ceo = isCeo(); const staff = isStaff();
@@ -566,9 +589,10 @@ export async function openSaleDrawer(id) {
       ${s.refunded ? `<div class="chip bad" style="padding:8px 12px">রিফান্ড হয়েছে ${tk(s.refunded)} · নেট সেল ${tk(s.net)}</div>` : ''}
       ${s.note ? `<div class="small"><b>নোট:</b> ${esc(s.note)}</div>` : ''}
       <div><div class="row between"><h3>পেমেন্ট</h3></div>
-        ${s.payments.length ? s.payments.map((p) => `<div class="list-item"><span class="avatar">${icon('card')}</span><div class="grow"><b class="num">${tk(p.amount)}</b> <span class="small muted">${esc(p.method)} · ${dateFmt(p.date)}</span><div class="tiny muted">${p.trxId ? 'TrxID: ' + esc(p.trxId) : ''} ${p.proof ? `· <a href="${esc(p.proof)}" target="_blank">স্ক্রিনশট</a>` : ''}</div></div>
+        ${s.payments.length ? s.payments.map((p) => `<div class="list-item"><span class="avatar">${icon('card')}</span><div class="grow"><b class="num">${tk(p.amount)}</b> <span class="small muted">${esc(p.method)} · ${dateFmt(p.date)}</span><div class="tiny muted">${(p.edits || []).length ? `<span title="${esc(p.edits.map((e) => e.changes.map((c) => c.field + ': ' + c.from + ' → ' + c.to).join(', ')).join(' | '))}">এডিট হয়েছে · </span>` : ''}${p.trxId ? 'TrxID: ' + esc(p.trxId) : ''} ${p.proof ? `· <a href="${esc(p.proof)}" target="_blank">স্ক্রিনশট</a>` : ''}</div></div>
           ${p.verified ? '<span class="chip good">ভেরিফাইড</span>' : staff ? `<button class="btn sm" data-act="verify" data-id="${p._id}">${icon('check')} ভেরিফাই</button>` : '<span class="chip warn">ভেরিফাই বাকি</span>'}
           ${p.smsSentAt ? '<span class="chip" title="ক্লায়েন্টকে কনফার্মেশন SMS গেছে">SMS ✓</span>' : staff ? `<button class="btn sm ghost" data-act="sms" data-id="${p._id}" title="${p.smsError ? 'আগের চেষ্টা: ' + esc(p.smsError) : 'ক্লায়েন্টকে কনফার্মেশন SMS পাঠান'}">SMS</button>` : ''}
+          ${isCeo() ? `<button class="btn sm icon ghost" data-act="editPay" data-id="${p._id}" title="পেমেন্ট এডিট (মাধ্যম, টাকা, তারিখ)">${icon('edit')}</button>` : ''}
           ${(staff || (!p.verified && canEdit)) ? `<button class="btn sm icon ghost danger" data-act="delPay" data-id="${p._id}" title="মুছুন">${icon('trash')}</button>` : ''}</div>`).join('') : '<div class="small muted">এখনো কোনো পেমেন্ট নেই</div>'}
         ${s.due > 0 && S.user.role !== 'accounts' || (s.due > 0 && staff) ? `<form id="payForm" class="card" style="margin-top:10px;background:var(--surface-2);box-shadow:none"><div class="form-grid">
           <label class="field">টাকা<input name="amount" type="number" value="${s.due}" min="1" max="${s.due}"></label>
@@ -598,6 +622,7 @@ export async function openSaleDrawer(id) {
           const act = a.dataset.act;
           if (act === 'verify') { await put(`/api/payments/${a.dataset.id}/verify`, {}); toast('ভেরিফাইড ✓', 'ok'); close(); openSaleDrawer(id); refresh(); }
           if (act === 'sms') { await withBusy(a, async () => { await post(`/api/payments/${a.dataset.id}/sms`, {}); }); toast('SMS পাঠানো হয়েছে ✓', 'ok'); close(); openSaleDrawer(id); }
+          if (act === 'editPay') { const pay = s.payments.find((x) => x._id === a.dataset.id); return editPaymentModal(pay, () => { close(); openSaleDrawer(id); refresh(); }); }
           if (act === 'delPay') { if (!(await confirmBox('এই পেমেন্টটা মুছে ফেলবেন?'))) return; await del('/api/payments/' + a.dataset.id); close(); openSaleDrawer(id); refresh(); }
           if (act === 'addPay') {
             await withBusy(a, async () => {

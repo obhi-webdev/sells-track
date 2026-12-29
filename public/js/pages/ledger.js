@@ -1,7 +1,7 @@
 // লেজার — CEO's cash book. Sale payments come in and paid expenses go out by themselves; anything else
 // (owner's money, loans, bank charges, transfers between accounts) the CEO adds by hand.
 import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, uploadImage, dateFmt } from '../ui.js';
-import { openSaleDrawer } from './sales.js';
+import { openSaleDrawer, editPaymentModal } from './sales.js';
 
 const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
 const KIND = { bank: ['ব্যাংক', 'banknote'], mobile: ['মোবাইল ব্যাংকিং', 'phone'], cash: ['ক্যাশ', 'wallet'], other: ['অন্যান্য', 'layers'] };
@@ -55,7 +55,7 @@ export async function ledgerPage(el) {
         <small>${esc(r.transfer ? 'ট্রান্সফার' + (r.party || r.note ? ' · ' + (r.party || r.note) : '') : r.party ? r.title : SRC[r.src])}${!st.account && !r.transfer ? ` · <span class="lg-acn">${esc(accName(r.account))}</span>` : ''}${r.ref ? ' · ' + esc(r.ref) : ''}${r.unverified ? ' · <span class="warn">যাচাই হয়নি</span>' : ''}${r.moved ? ' · হাতে সরানো' : ''}</small></td>
       <td class="num cr">${!neutral && r.dir === 'in' ? money(r.amount) : ''}</td>
       <td class="num dr">${!neutral && r.dir === 'out' ? money(r.amount) : neutral ? `<span class="faint">${money(r.amount)}</span>` : ''}</td>
-      <td class="num bal ${r.bal < 0 ? 'neg' : ''}">${signed(r.bal)}${r.src !== 'manual' ? `<button class="lg-mv" data-act="move" data-ref="${esc(r.id)}" title="শুধু এই লেনদেনের অ্যাকাউন্ট বদলান">${icon('edit')}</button>` : ''}</td></tr>`;
+      <td class="num bal ${r.bal < 0 ? 'neg' : ''}">${signed(r.bal)}${r.payId ? `<button class="lg-mv" data-act="payfix" data-ref="${esc(r.id)}" title="পেমেন্টের মাধ্যম ঠিক করুন">${icon('edit')}</button>` : r.src !== 'manual' ? `<button class="lg-mv" data-act="move" data-ref="${esc(r.id)}" title="শুধু এই লেনদেনের অ্যাকাউন্ট বদলান">${icon('edit')}</button>` : ''}</td></tr>`;
   };
   let lastDay = '';
   const stmt = `<table class="lg-t lg-st"><thead><tr><th>${one ? 'সময়' : 'তারিখ'}</th><th>বিবরণ</th><th class="num">ঢুকেছে</th><th class="num">বেরিয়েছে</th><th class="num">ব্যালেন্স</th></tr></thead><tbody>
@@ -94,10 +94,10 @@ export async function ledgerPage(el) {
     <div class="lg-ch"><b>অ্যাকাউন্টের হিসাব</b><span>${period}</span></div>
     <div class="table-wrap"><table class="lg-at"><thead><tr><th>অ্যাকাউন্ট</th><th class="num">শুরুতে ছিল</th><th class="num">ঢুকেছে</th><th class="num">বেরিয়েছে</th><th class="num">এখন আছে</th><th></th></tr></thead><tbody>
     ${L.accounts.map((a) => `<tr class="${st.account === a._id ? 'on' : ''} ${a.virtual ? 'virt' : ''}" data-act="acc" data-id="${a._id}">
-      <td><span class="lg-an"><span class="lg-ai">${icon((KIND[a.kind] || KIND.other)[1])}</span><span><b>${esc(a.name)}</b>${a.virtual ? '<small class="warn">মাধ্যম বসানো বাকি</small>' : a.lastCheck ? `<small class="${Math.abs(a.lastCheck.diff) < 1 ? 'ok' : 'bad'}">${Math.abs(a.lastCheck.diff) < 1 ? 'মিলেছে' : signed(a.lastCheck.diff) + ' পার্থক্য'} · ${dateFmt(a.lastCheck.date)}</small>` : ''}</span></span></td>
+      <td><span class="lg-an"><span class="lg-ai">${icon((KIND[a.kind] || KIND.other)[1])}</span><span><b>${esc(a.name)}</b>${a.in || a.out ? `<small class="lg-mob">${a.in ? `<button class="lg-hb in" data-act="hist" data-id="${a._id}" data-dir="in">+${money(a.in)}</button>` : ''} ${a.out ? `<button class="lg-hb out" data-act="hist" data-id="${a._id}" data-dir="out">−${money(a.out)}</button>` : ''}</small>` : ''}${a.virtual ? '<small class="warn">মাধ্যম বসানো বাকি</small>' : a.lastCheck ? `<small class="${Math.abs(a.lastCheck.diff) < 1 ? 'ok' : 'bad'}">${Math.abs(a.lastCheck.diff) < 1 ? 'মিলেছে' : signed(a.lastCheck.diff) + ' পার্থক্য'} · ${dateFmt(a.lastCheck.date)}</small>` : ''}</span></span></td>
       <td class="num muted">${signed(a.open)}</td>
-      <td class="num in">${a.in ? '+' + money(a.in) : '—'}${a.tin ? `<small>ট্রান্সফার ${money(a.tin)}</small>` : ''}</td>
-      <td class="num out">${a.out ? '−' + money(a.out) : '—'}${a.tout ? `<small>ট্রান্সফার ${money(a.tout)}</small>` : ''}</td>
+      <td class="num in">${a.in ? `<button class="lg-hb" data-act="hist" data-id="${a._id}" data-dir="in" title="কোথা থেকে ঢুকেছে দেখুন">+${money(a.in)}</button>` : '—'}${a.tin ? `<small>ট্রান্সফার ${money(a.tin)}</small>` : ''}</td>
+      <td class="num out">${a.out ? `<button class="lg-hb" data-act="hist" data-id="${a._id}" data-dir="out" title="কোথায় গেছে দেখুন">−${money(a.out)}</button>` : '—'}${a.tout ? `<small>ট্রান্সফার ${money(a.tout)}</small>` : ''}</td>
       <td class="num bal ${a.close < 0 ? 'neg' : ''}">${signed(a.close)}</td>
       <td class="lg-rowact">${a.virtual ? '' : `<button class="btn sm icon ghost" data-act="tr" data-id="${a._id}" title="এখান থেকে ট্রান্সফার">${icon('arrowRight')}</button><button class="btn sm icon ghost" data-act="check" data-id="${a._id}" title="আসল ব্যালেন্সের সাথে মিলান">${icon('checkCircle')}</button>`}</td></tr>`).join('')}
     </tbody><tfoot><tr class="${st.account ? '' : 'on'}" data-act="acc" data-id=""><td><b>সব মিলিয়ে</b></td><td class="num">${signed(T.open)}</td><td class="num in">+${money(T.in)}</td><td class="num out">−${money(T.out)}</td><td class="num bal ${T.close < 0 ? 'neg' : ''}">${signed(T.close)}</td><td></td></tr></tfoot></table></div>
@@ -130,6 +130,7 @@ export async function ledgerPage(el) {
     check: (b, e) => { e.stopPropagation(); checkModal(L.accounts.find((a) => a._id === b.dataset.id)); },
     add: (b) => entryModal(L, null, { type: b.dataset.t || 'in', accountId: st.account }),
     tr: (b, e) => { e.stopPropagation(); entryModal(L, null, { type: 'transfer', accountId: b.dataset.id }); },
+    hist: (b, e) => { e.stopPropagation(); historyModal(L, L.accounts.find((a) => a._id === b.dataset.id), b.dataset.dir, from, to); },
     fix: (b) => {
       const k = b.dataset.k;
       if (k === 'map') { const d = box.querySelector('#lgMap'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -141,6 +142,7 @@ export async function ledgerPage(el) {
     sug: async (b, e) => { e.stopPropagation(); await put('/api/ledger/map', { method: b.dataset.m, accountId: b.dataset.id }); toast(`${b.dataset.m} → ${accName(b.dataset.id)}`, 'ok'); refresh(); },
     applyAll: async (b, e) => { e.stopPropagation(); for (const m of L.methods.filter((x) => x.suggest && x.suggest !== x.account)) await put('/api/ledger/map', { method: m.method, accountId: m.suggest }); toast('আন্দাজগুলো বসানো হয়েছে', 'ok'); refresh(); },
     move: (b, e) => { e.stopPropagation(); moveModal(L, L.rows.find((r) => r.id === b.dataset.ref)); },
+    payfix: (b, e) => { e.stopPropagation(); const r = L.rows.find((x) => x.id === b.dataset.ref); editPaymentModal({ _id: r.payId, amount: r.amount, method: r.method, date: r.date, trxId: r.ref, note: r.pnote, edits: [] }, refresh); },
     edit: (b) => { const r = L.rows.find((x) => x.entryId === b.dataset.id); if (r) entryModal(L, r); },
     sale: (b) => openSaleDrawer(b.dataset.id),
     exp: () => { location.hash = '#/expense'; },
@@ -283,7 +285,51 @@ async function entryModal(L, cur, preset = {}) {
   });
 }
 
-function moveModal(L, r) {
+// Click "+৳50,000" on an account → every entry behind that number, with the fix right there
+async function historyModal(L, acc, dir0, from, to) {
+  if (!acc) return;
+  let dir = dir0 || 'in';
+  const accName = (id) => (L.accounts.find((a) => a._id === id) || {}).name || 'অনির্ধারিত';
+  const one = from === to;
+  const load = () => get('/api/ledger' + qs({ from, to, account: acc._id, limit: 3000 }));
+  let D = await load();
+  modal({
+    title: `${acc.name} — ${one ? dateFmt(from) : dateFmt(from) + ' – ' + dateFmt(to)}`, wide: true,
+    body: '<div id="hsB"></div>',
+    foot: '<button class="btn" data-close>বন্ধ</button><button class="btn" data-stmt>পুরো স্টেটমেন্ট দেখুন</button>',
+    onMount: (m, close) => {
+      const draw = () => {
+        const a = D.accounts.find((x) => x._id === acc._id) || acc;
+        const rows = [...D.rows].reverse().filter((r) => dir === 'all' || r.dir === dir);
+        const by = {}; rows.forEach((r) => { const k = r.transfer ? 'ট্রান্সফার' : r.src === 'manual' ? (r.cat || 'হাতে দেওয়া') : r.method || '(মাধ্যম লেখা নেই)'; by[k] = by[k] || { n: 0, sum: 0 }; by[k].n++; by[k].sum += r.amount; });
+        m.querySelector('#hsB').innerHTML = `
+          <div class="lg-hs">
+            <div><small>শুরুতে ছিল</small><b>${signed(a.open)}</b></div><div class="in"><small>ঢুকেছে</small><b>+${money(a.in)}</b></div><div class="out"><small>বেরিয়েছে</small><b>−${money(a.out)}</b></div><div><small>এখন আছে</small><b class="${a.close < 0 ? 'neg' : ''}">${signed(a.close)}</b></div></div>
+          <div class="lg-hst">${[['in', 'ঢুকেছে'], ['out', 'বেরিয়েছে'], ['all', 'সব']].map(([k, l]) => `<button type="button" data-d="${k}" class="${dir === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+          ${Object.keys(by).length ? `<div class="lg-hby">${Object.entries(by).sort((x, y) => y[1].sum - x[1].sum).map(([k, v]) => `<span><b>${esc(k)}</b> ${money(v.sum)} · ${v.n}টা</span>`).join('')}</div>` : ''}
+          <div class="lg-hl">${rows.map((r) => `<div class="lg-hr">
+            <span class="lg-gt">${one ? bdTime(r.at) : dShort(r.date) + ' · ' + bdTime(r.at)}</span>
+            <span class="lg-hn"><b>${esc(r.transfer ? r.title : r.party || r.title)}</b><small>${esc(r.transfer ? (r.party || r.note || '') : (r.party ? r.title : SRC[r.src]))}${r.src !== 'manual' ? ' · ' + esc(r.method || 'মাধ্যম নেই') : ''}${r.team ? ' · ' + esc(r.team) : ''}${r.ref ? ' · ' + esc(r.ref) : ''}${r.edited ? ' · এডিট হয়েছে' : ''}${r.moved ? ' · হাতে সরানো' : ''}${r.unverified ? ' · <span class="warn">যাচাই হয়নি</span>' : ''}</small></span>
+            <b class="${r.dir === 'in' ? 'cr' : 'dr'}">${r.dir === 'in' ? '+' : '−'}${money(r.amount)}</b>
+            <span class="lg-hx">${r.payId ? `<button class="btn sm" data-pay="${r.id}">${icon('edit')} মাধ্যম ঠিক করুন</button>` : ''}${r.src !== 'manual' ? `<button class="btn sm ghost" data-mv="${r.id}" title="শুধু লেজারে অন্য অ্যাকাউন্টে সরান">${icon('arrowRight')}</button>` : ''}${r.saleId ? `<button class="btn sm ghost" data-sale="${r.saleId}" title="সেল দেখুন">${icon('eye')}</button>` : ''}${r.src === 'manual' ? `<button class="btn sm ghost" data-ed="${r.entryId}">${icon('edit')}</button>` : ''}</span></div>`).join('') || '<div class="lg-empty">কিছু নেই</div>'}</div>`;
+      };
+      const reload = async () => { D = await load(); draw(); refresh(); };
+      m.querySelector('#hsB').onclick = (e) => {
+        const t = e.target.closest('button'); if (!t) return;
+        if (t.dataset.d) { dir = t.dataset.d; return draw(); }
+        const row = (id) => D.rows.find((r) => r.id === id);
+        if (t.dataset.pay) { const r = row(t.dataset.pay); return editPaymentModal({ _id: r.payId, amount: r.amount, method: r.method, date: r.date, trxId: r.ref, note: r.pnote, edits: [] }, reload); }
+        if (t.dataset.mv) return moveModal(D, row(t.dataset.mv), reload);
+        if (t.dataset.sale) return openSaleDrawer(t.dataset.sale);
+        if (t.dataset.ed) { const r = D.rows.find((x) => x.entryId === t.dataset.ed); return entryModal(D, r); }
+      };
+      m.querySelector('[data-stmt]').onclick = () => { try { const st = JSON.parse(localStorage.getItem(LS) || '{}'); st.account = acc._id; st.tab = 'statement'; localStorage.setItem(LS, JSON.stringify(st)); } catch { /* storage off */ } close(); refresh(); };
+      draw();
+    },
+  });
+}
+
+function moveModal(L, r, done) {
   if (!r) return;
   const accs = L.accounts.filter((a) => !a.virtual);
   modal({
@@ -293,8 +339,8 @@ function moveModal(L, r) {
       <p class="small muted">শুধু এই একটা লেনদেন বদলাবে। একই মাধ্যমের সব লেনদেন বদলাতে "পেমেন্ট মাধ্যম → অ্যাকাউন্ট" থেকে বদলান। সেল বা খরচের আসল এন্ট্রি বদলায় না।</p></div>`,
     foot: `${r.moved ? '<button class="btn" data-reset style="margin-right:auto">আগের মতো করুন</button>' : ''}<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ করুন</button>`,
     onMount: (m, close) => {
-      m.querySelector('[data-ok]').onclick = (ev) => withBusy(ev.target, async () => { try { await put('/api/ledger/assign', { ref: r.id, accountId: m.querySelector('#mvA').value }); toast('সরানো হয়েছে', 'ok'); close(); refresh(); } catch (err) { errToast(err); } });
-      const rs = m.querySelector('[data-reset]'); if (rs) rs.onclick = async () => { await put('/api/ledger/assign', { ref: r.id, accountId: '' }); close(); refresh(); };
+      m.querySelector('[data-ok]').onclick = (ev) => withBusy(ev.target, async () => { try { await put('/api/ledger/assign', { ref: r.id, accountId: m.querySelector('#mvA').value }); toast('সরানো হয়েছে', 'ok'); close(); if (done) done(); else refresh(); } catch (err) { errToast(err); } });
+      const rs = m.querySelector('[data-reset]'); if (rs) rs.onclick = async () => { await put('/api/ledger/assign', { ref: r.id, accountId: '' }); close(); if (done) done(); else refresh(); };
     },
   });
 }
