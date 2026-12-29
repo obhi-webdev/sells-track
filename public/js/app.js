@@ -7,6 +7,7 @@ import { ceoAiPage } from './pages/ceoai.js';
 import { smsPage } from './pages/sms.js';
 import { paymentsPage, targetsPage, approvalsPage } from './pages/money.js';
 import { budgetPage } from './pages/budget.js';
+import { ledgerPage } from './pages/ledger.js';
 import { refundsPage } from './pages/refunds.js';
 import { reportsPage, printPage } from './pages/reports.js';
 import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
@@ -41,6 +42,7 @@ const ROUTES = {
   refunds: { page: refundsPage, title: 'রিফান্ড রুম' },
   targets: { page: targetsPage, title: 'টার্গেট ও বোনাস' },
   budget: { page: budgetPage, title: 'মার্কেটিং বাজেট' },
+  ledger: { page: ledgerPage, title: 'লেজার', ceo: true },
   reports: { page: reportsPage, title: 'রিপোর্টিং রুম' },
   approvals: { page: approvalsPage, title: 'অ্যাপ্রুভাল', ceo: true },
   teams: { page: teamsPage, title: 'টিম ও লগইন', ceo: true },
@@ -64,7 +66,7 @@ function navFor() {
     ['', '', [L('', 'home', 'ওভারভিউ'), L('ai', 'spark', 'CEO AI'), L('approvals', 'inbox', 'অ্যাপ্রুভাল', 'approvals'), L('tasks', 'check', 'টাস্ক ও নোট', 'tasks')]],
     ['সেলস', 'sales', [L('sales', 'sales', 'সব সেলস'), L('clients', 'users', 'ক্লায়েন্ট'), L('retention', 'undo', 'পুরোনো ক্লায়েন্ট'), L('leads', 'funnel', 'লিড রুম'), L('sms', 'send', 'SMS রুম'), L('payments', 'card', 'পেমেন্ট'), L('refunds', 'undo', 'রিফান্ড রুম'), L('reconcile', 'checkCircle', 'মিলিয়ে দেখুন')]],
     ['টিম ও পুরস্কার', 'trophy', [L('offers', 'gift', 'অফার'), L('awards', 'award', 'সম্মাননা'), L('targets', 'target', 'টার্গেট ও বোনাস')]],
-    ['হিসাব', 'wallet', [L('expense', 'receipt', 'খরচ', 'expense'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
+    ['হিসাব', 'wallet', [L('ledger', 'banknote', 'লেজার'), L('expense', 'receipt', 'খরচ', 'expense'), L('budget', 'wallet', 'মার্কেটিং বাজেট'), L('reports', 'report', 'রিপোর্টিং রুম'), L('print', 'print', 'PDF রিপোর্ট')]],
     ['সেটআপ', 'gear', [L('teams', 'team', 'টিম ও লগইন'), L('vendors', 'dollar', 'ভ্যান্ডর ও রেট'), L('services', 'tag', 'সার্ভিস ও খরচ'), L('activity', 'activity', 'অ্যাক্টিভিটি লগ'), L('settings', 'gear', 'সেটিংস')]],
   ];
   if (r === 'accounts') return [
