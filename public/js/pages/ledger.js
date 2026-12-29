@@ -45,11 +45,11 @@ export async function ledgerPage(el) {
     const click = r.src === 'sale' ? `data-act="sale" data-id="${r.saleId}"` : r.src === 'manual' ? `data-act="edit" data-id="${r.entryId}"` : `data-act="exp"`;
     return `<tr class="lg-r ${r.transfer ? 'tr' : ''}" ${click}>
       <td class="lg-d">${esc(r.party || r.title)}${r.party ? `<small>${esc(r.title)}</small>` : ''}
-        <div class="lg-tags"><span class="lg-src ${r.src}">${r.transfer ? 'ট্রান্সফার' : r.adjust ? 'সমন্বয়' : SRC[r.src]}</span>${r.team ? `<span>${esc(r.team)}</span>` : ''}${r.ref ? `<span>${esc(r.ref)}</span>` : ''}${r.unverified ? '<span class="warn">যাচাই হয়নি</span>' : ''}${r.note && r.src !== 'sale' ? `<span class="note">${esc(r.note)}</span>` : ''}${(r.proofs || []).length ? `<span>${icon('image')} ${r.proofs.length}</span>` : ''}</div></td>
+        <div class="lg-tags"><span class="lg-src ${r.src}">${r.transfer ? 'ট্রান্সফার' : r.adjust ? 'সমন্বয়' : SRC[r.src]}</span>${r.team ? `<span>${esc(r.team)}</span>` : ''}${r.ref ? `<span>${esc(r.ref)}</span>` : ''}${r.unverified ? '<span class="warn">যাচাই হয়নি</span>' : ''}${r.moved ? '<span>হাতে সরানো</span>' : ''}${r.note && r.src !== 'sale' ? `<span class="note">${esc(r.note)}</span>` : ''}${(r.proofs || []).length ? `<span>${icon('image')} ${r.proofs.length}</span>` : ''}</div></td>
       <td class="lg-a">${esc(r.transfer && !st.account ? `${accName(r.account)} → ${esc(r.title.replace(/^ট্রান্সফার → /, ''))}` : accName(r.account))}${r.method && r.src !== 'manual' && r.method.toLowerCase() !== accName(r.account).toLowerCase() ? `<small>${esc(r.method)}</small>` : ''}</td>
       <td class="num cr">${credit ? money(r.amount) : r.transfer && !st.account ? `<span class="faint">${money(r.amount)}</span>` : ''}</td>
       <td class="num dr">${debit ? money(r.amount) : ''}</td>
-      <td class="num bal ${r.bal < 0 ? 'neg' : ''}">${signed(r.bal)}</td></tr>`;
+      <td class="num bal ${r.bal < 0 ? 'neg' : ''}">${signed(r.bal)}${r.src !== 'manual' ? `<button class="lg-mv" data-act="move" data-ref="${esc(r.id)}" title="শুধু এই লেনদেনের অ্যাকাউন্ট বদলান">${icon('edit')}</button>` : ''}</td></tr>`;
   };
 
   const brk = (title, list, cls) => {
@@ -59,14 +59,14 @@ export async function ledgerPage(el) {
 
   mount(el, `
   <div class="page-head"><div><h1>লেজার</h1><p>${dateFmt(L.start)} থেকে শুরু · সেলের পেমেন্ট আর খরচ নিজে থেকে ঢোকে, বাকিটা নিজে দিন</p></div>
-    <div class="row-gap"><button class="btn" data-act="setup">${icon('gear')} সেটআপ</button><button class="btn primary" data-act="add">${icon('plus')} নতুন এন্ট্রি</button></div></div>
+    <div class="lg-acts"><button class="btn" data-act="add" data-t="in">${icon('plus')} জমা</button><button class="btn" data-act="add" data-t="out">${icon('plus')} খরচ</button><button class="btn primary" data-act="add" data-t="transfer">${icon('arrowRight')} ট্রান্সফার</button><button class="btn icon" data-act="setup" title="সেটআপ">${icon('gear')}</button></div></div>
 
   <div class="lg-bar">
     <div class="lg-seg">${[['today', 'আজ'], ['week', '৭ দিন'], ['month', 'এই মাস'], ['last', 'গত মাস'], ['all', 'শুরু থেকে'], ['custom', 'নিজে বাছুন']].map(([k, l]) => `<button type="button" data-act="range" data-r="${k}" class="${st.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="lg-dates ${st.range === 'custom' ? '' : 'hide'}"><input type="date" id="lgF" value="${from}" min="${L.start}"><span>–</span><input type="date" id="lgT" value="${to}"><button class="btn sm" data-act="custom">দেখুন</button></div>
   </div>
 
-  ${L.unmapped.length ? `<div class="lg-warn">${icon('alert')}<div><b>${L.unmapped.length}টা পেমেন্ট মাধ্যম কোনো অ্যাকাউন্টে বসানো নেই</b> — ${esc(L.unmapped.map((x) => x.method).join(', '))}। এগুলোর টাকা "অনির্ধারিত" ঘরে যাচ্ছে।</div><button class="btn sm" data-act="setup">ঠিক করুন</button></div>` : ''}
+  ${L.issues.length ? `<div class="card lg-iss"><div class="lg-ish">${icon('alert')} <b>যা চোখে পড়ছে</b><span>${L.issues.length}টা</span></div>${L.issues.map((x) => `<div class="lg-isr ${x.level}"><i></i><p>${esc(x.t)}</p>${x.btn ? `<button class="btn sm" data-act="fix" data-k="${x.act}" data-id="${esc(x.id || '')}">${esc(x.btn)}</button>` : ''}</div>`).join('')}</div>` : ''}
 
   <div class="lg-sum">
     <div><small>শুরুর ব্যালেন্স</small><b>${signed(T.open)}</b><span>${dateFmt(from)}</span></div>
@@ -75,14 +75,25 @@ export async function ledgerPage(el) {
     <div class="close"><small>শেষ ব্যালেন্স</small><b>${signed(T.close)}</b><span>${dateFmt(to)} · নিট ${T.in - T.out >= 0 ? '+' : '−'}${money(Math.abs(T.in - T.out))}</span></div>
   </div>
 
-  <div class="lg-accs">
-    <button type="button" class="lg-acc ${st.account ? '' : 'on'}" data-act="acc" data-id=""><div class="lg-ah"><span class="lg-ai">${icon('layers')}</span><span>সব অ্যাকাউন্ট</span></div><b>${signed(T.close)}</b><small>${L.accounts.length}টা অ্যাকাউন্ট</small></button>
-    ${L.accounts.map((a) => `<button type="button" class="lg-acc ${st.account === a._id ? 'on' : ''} ${a.virtual ? 'virt' : ''}" data-act="acc" data-id="${a._id}">
-      <div class="lg-ah"><span class="lg-ai">${icon((KIND[a.kind] || KIND.other)[1])}</span><span>${esc(a.name)}</span>${a.number ? `<em>${esc(a.number)}</em>` : ''}</div>
-      <b class="${a.close < 0 ? 'neg' : ''}">${signed(a.close)}</b>
-      <small><span class="in">+${money(a.in)}</span> <span class="out">−${money(a.out)}</span></small>
-      ${a.virtual ? '<small class="warn">মাধ্যম বসানো বাকি</small>' : `<small class="lg-chk" data-act="check" data-id="${a._id}">${a.lastCheck ? (Math.abs(a.lastCheck.diff) < 1 ? `${icon('check')} মিলেছে ${dateFmt(a.lastCheck.date)}` : `${icon('alert')} ${signed(a.lastCheck.diff)} পার্থক্য · ${dateFmt(a.lastCheck.date)}`) : 'ব্যালেন্স মিলান'}</small>`}
-    </button>`).join('')}
+  <div class="lg-two">
+  <div class="card lg-acl">
+    <div class="lg-ch"><b>অ্যাকাউন্ট</b><span>${dateFmt(from)}${from !== to ? ' – ' + dateFmt(to) : ''}</span></div>
+    <table class="lg-at"><thead><tr><th>অ্যাকাউন্ট</th><th class="num">শুরু</th><th class="num">জমা</th><th class="num">খরচ</th><th class="num">ব্যালেন্স</th><th></th></tr></thead><tbody>
+    ${L.accounts.map((a) => `<tr class="${st.account === a._id ? 'on' : ''} ${a.virtual ? 'virt' : ''}" data-act="acc" data-id="${a._id}">
+      <td><span class="lg-an"><span class="lg-ai">${icon((KIND[a.kind] || KIND.other)[1])}</span><span><b>${esc(a.name)}</b>${a.virtual ? '<small class="warn">মাধ্যম বসানো বাকি</small>' : a.lastCheck ? `<small class="${Math.abs(a.lastCheck.diff) < 1 ? 'ok' : 'bad'}">${Math.abs(a.lastCheck.diff) < 1 ? 'মিলেছে' : signed(a.lastCheck.diff) + ' পার্থক্য'} · ${dateFmt(a.lastCheck.date)}</small>` : a.number ? `<small>${esc(a.number)}</small>` : ''}</span></span></td>
+      <td class="num muted">${signed(a.open)}</td><td class="num in">${a.in ? '+' + money(a.in) : '—'}</td><td class="num out">${a.out ? '−' + money(a.out) : '—'}</td>
+      <td class="num bal ${a.close < 0 ? 'neg' : ''}">${signed(a.close)}</td>
+      <td class="lg-rowact">${a.virtual ? '' : `<button class="btn sm icon ghost" data-act="tr" data-id="${a._id}" title="এখান থেকে ট্রান্সফার">${icon('arrowRight')}</button><button class="btn sm icon ghost" data-act="check" data-id="${a._id}" title="আসল ব্যালেন্সের সাথে মিলান">${icon('checkCircle')}</button>`}</td></tr>`).join('')}
+    </tbody><tfoot><tr class="${st.account ? '' : 'on'}" data-act="acc" data-id=""><td><b>মোট</b></td><td class="num">${signed(T.open)}</td><td class="num in">+${money(T.in)}</td><td class="num out">−${money(T.out)}</td><td class="num bal">${signed(T.close)}</td><td></td></tr></tfoot></table>
+  </div>
+  <div class="card lg-mth ${L.issues.some((x) => x.k === 'map' || x.k === 'unmapped') ? 'hot' : ''}" id="lgMap">
+    <div class="lg-ch"><b>পেমেন্ট মাধ্যম → অ্যাকাউন্ট</b>${L.methods.some((m) => m.suggest && m.suggest !== m.account) ? '<button class="btn sm" data-act="applyAll">সব আন্দাজ বসান</button>' : ''}</div>
+    <p class="small muted">সেল বা খরচে যে মাধ্যম লেখা হয়, তার টাকা কোন অ্যাকাউন্টে উঠবে-নামবে। বদলালে সাথে সাথে পুরো লেজার ঠিক হয়ে যায়।</p>
+    <div class="lg-ml">${L.methods.map((m) => `<div class="lg-mr ${m.account === '_unmapped' ? 'none' : ''}">
+      <span><b>${esc(m.method)}</b><small>${m.n}টা · ${m.in ? '+' + money(m.in) : ''}${m.in && m.out ? ' ' : ''}${m.out ? '−' + money(m.out) : ''}</small></span>
+      <select data-map="${esc(m.method)}"><option value="">— অনির্ধারিত —</option>${L.accounts.filter((a) => !a.virtual).map((a) => `<option value="${a._id}" ${a._id === m.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+      ${m.suggest && m.suggest !== m.account ? `<button class="lg-sug" data-act="sug" data-m="${esc(m.method)}" data-id="${m.suggest}" title="এটা বসান">আন্দাজ: ${esc(accName(m.suggest))}</button>` : ''}</div>`).join('') || '<p class="small muted">এই সময়ে সেল বা খরচের কোনো লেনদেন নেই</p>'}</div>
+  </div>
   </div>
 
   <div class="card lg-book">
@@ -102,9 +113,21 @@ export async function ledgerPage(el) {
     range: (b) => { st.range = b.dataset.r; if (st.range === 'custom') { box.querySelector('.lg-dates').classList.remove('hide'); box.querySelectorAll('.lg-seg button').forEach((x) => x.classList.toggle('on', x === b)); return; } save(); },
     custom: () => { const f = box.querySelector('#lgF').value; const t = box.querySelector('#lgT').value; if (!f || !t || t < f) return toast('তারিখ ঠিক করুন', 'err'); Object.assign(st, { range: 'custom', from: f, to: t }); save(); },
     acc: (b) => { st.account = b.dataset.id; save(); },
-    check: (b) => checkModal(L.accounts.find((a) => a._id === b.dataset.id)),
+    check: (b, e) => { e.stopPropagation(); checkModal(L.accounts.find((a) => a._id === b.dataset.id)); },
     dir: (b) => { st.dir = b.dataset.d; save(); },
-    add: () => entryModal(L),
+    add: (b) => entryModal(L, null, { type: b.dataset.t || 'in', accountId: st.account }),
+    tr: (b, e) => { e.stopPropagation(); entryModal(L, null, { type: 'transfer', accountId: b.dataset.id }); },
+    fix: (b) => {
+      const k = b.dataset.k;
+      if (k === 'map') box.querySelector('#lgMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else if (k === 'acc') { st.account = b.dataset.id; save(); }
+      else if (k === 'src') { st.src = b.dataset.id; save(); }
+      else if (k === 'exp') location.hash = '#/expense';
+      else if (k === 'check') checkModal(L.accounts.find((a) => a._id === b.dataset.id));
+    },
+    sug: async (b) => { await put('/api/ledger/map', { method: b.dataset.m, accountId: b.dataset.id }); toast(`${b.dataset.m} → ${accName(b.dataset.id)}`, 'ok'); refresh(); },
+    applyAll: async () => { for (const m of L.methods.filter((x) => x.suggest && x.suggest !== x.account)) await put('/api/ledger/map', { method: m.method, accountId: m.suggest }); toast('আন্দাজগুলো বসানো হয়েছে', 'ok'); refresh(); },
+    move: (b, e) => { e.stopPropagation(); moveModal(L, L.rows.find((r) => r.id === b.dataset.ref)); },
     edit: async (b) => { const r = L.rows.find((x) => x.entryId === b.dataset.id); entryModal(L, r); },
     sale: (b) => openSaleDrawer(b.dataset.id),
     exp: () => { location.hash = '#/expense'; },
@@ -113,6 +136,7 @@ export async function ledgerPage(el) {
     print: () => printBook(L, from, to, accName, sel),
   }, (root) => {
     box = root;
+    root.querySelectorAll('[data-map]').forEach((x) => { x.onchange = async () => { try { await put('/api/ledger/map', { method: x.dataset.map, accountId: x.value }); toast('বসানো হয়েছে', 'ok'); refresh(); } catch (err) { errToast(err); } }; });
     const srcSel = root.querySelector('#lgSrc'); if (srcSel) srcSel.onchange = () => { st.src = srcSel.value; save(); };
     const qi = root.querySelector('#lgQ'); let tmr;
     if (qi) {
@@ -165,8 +189,8 @@ async function setupModal() {
       const drawMap = () => {
         const names = rows.filter((a) => !a.del && String(a.name || '').trim()).map((a) => a.name.trim());
         m.querySelector('#lsMap').innerHTML = s.methods.length ? s.methods.map((x) => {
-          const curId = map[x.key]; const curName = (rows.find((a) => a._id === curId) || {}).name || '';
-          return `<label><span><b>${esc(x.method)}</b><small>${x.n ? `${x.n}টা লেনদেন` : 'এখনো ব্যবহার হয়নি'}</small></span>
+          const curId = map[x.key] || x.suggest; const curName = (rows.find((a) => a._id === curId) || {}).name || '';
+          return `<label><span><b>${esc(x.method)}</b><small>${x.n ? `${x.n}টা লেনদেন` : 'এখনো ব্যবহার হয়নি'}${!map[x.key] && x.suggest ? ' · আন্দাজ' : ''}</small></span>
             <select data-m="${esc(x.key)}"><option value="">— বাছুন —</option>${names.map((n) => `<option ${n === curName || (!curName && n.toLowerCase() === x.key) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
         }).join('') : '<p class="small muted">এখনো কোনো পেমেন্ট মাধ্যম পাওয়া যায়নি</p>';
       };
@@ -197,10 +221,10 @@ async function setupModal() {
   });
 }
 
-async function entryModal(L, cur) {
+async function entryModal(L, cur, preset = {}) {
   const accs = L.accounts.filter((a) => !a.virtual && a.active !== false);
   if (!accs.length) { toast('আগে সেটআপে একটা অ্যাকাউন্ট যোগ করুন', 'err'); return setupModal(); }
-  const e = cur ? { type: cur.type || (cur.transfer ? 'transfer' : cur.dir), date: cur.date, amount: cur.amount, accountId: cur.accountId || cur.account, toAccountId: cur.toAccountId, title: cur.rawTitle || '', cat: cur.cat, party: cur.party, ref: cur.ref, note: cur.note, proofs: [...(cur.proofs || [])] } : { type: 'in', date: S.today, proofs: [] };
+  const e = cur ? { type: cur.type || (cur.transfer ? 'transfer' : cur.dir), date: cur.date, amount: cur.amount, accountId: cur.accountId || cur.account, toAccountId: cur.toAccountId, title: cur.rawTitle || '', cat: cur.cat, party: cur.party, ref: cur.ref, note: cur.note, proofs: [...(cur.proofs || [])] } : { type: preset.type || 'in', date: S.today, accountId: preset.accountId || '', proofs: [] };
   let type = e.type; const proofs = e.proofs;
   const accOpts = (v) => accs.map((a) => `<option value="${a._id}" ${a._id === v ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
   modal({
@@ -210,7 +234,7 @@ async function entryModal(L, cur) {
       <label class="lg-big"><small>টাকার অংক</small><div class="lg-tkin"><em>৳</em><input name="amount" type="number" step="0.01" min="0" value="${e.amount || ''}" placeholder="0" required></div></label>
       <div class="lg-f2"><label><small>তারিখ</small><input type="date" name="date" value="${e.date}" min="${L.start}" required></label>
         <label><small id="leAccL">কোন অ্যাকাউন্টে</small><select name="accountId">${accOpts(e.accountId)}</select></label></div>
-      <label class="lg-to"><small>কোন অ্যাকাউন্টে যাবে</small><select name="toAccountId">${accOpts(e.toAccountId || (accs[1] && accs[1]._id))}</select></label>
+      <label class="lg-to"><small>কোন অ্যাকাউন্টে যাবে</small><select name="toAccountId">${accOpts(e.toAccountId || (accs.find((a) => a._id !== (e.accountId || accs[0]._id)) || {})._id)}</select></label>
       <div class="lg-f2 lg-nt"><label><small>খাত</small><input name="cat" list="leCats" value="${esc(e.cat || '')}" placeholder="বাছুন বা লিখুন"><datalist id="leCats"></datalist></label>
         <label><small id="lePartyL">কার কাছ থেকে</small><input name="party" value="${esc(e.party || '')}" placeholder="নাম (ঐচ্ছিক)"></label></div>
       <label><small>বিবরণ</small><input name="title" value="${esc(e.title || '')}" placeholder="যেমন: ব্যাংক থেকে অফিসের জন্য তোলা"></label>
@@ -228,6 +252,7 @@ async function entryModal(L, cur) {
         m.querySelector('#lePartyL').textContent = t === 'in' ? 'কার কাছ থেকে' : 'কাকে দেওয়া';
         m.querySelector('#leCats').innerHTML = (t === 'in' ? L.inCats : L.outCats).map((c) => `<option value="${esc(c)}">`).join('');
       };
+      f.accountId.onchange = () => { if (f.toAccountId.value === f.accountId.value) { const o = accs.find((a) => a._id !== f.accountId.value); if (o) f.toAccountId.value = o._id; } };
       m.querySelector('.lg-type').onclick = (ev) => { const b = ev.target.closest('[data-t]'); if (b && !cur) setType(b.dataset.t); };
       setType(type);
       const pv = m.querySelector('#lePv');
@@ -242,6 +267,22 @@ async function entryModal(L, cur) {
         const body = { type, date: f.date.value, amount: f.amount.value, accountId: f.accountId.value, toAccountId: f.toAccountId.value, cat: f.cat.value, party: f.party.value, title: f.title.value, ref: f.ref.value, note: f.note.value, proofs };
         try { cur ? await put('/api/ledger/entries/' + cur.entryId, body) : await post('/api/ledger/entries', body); toast('সেভ হয়েছে', 'ok'); close(); refresh(); } catch (err) { errToast(err); }
       });
+    },
+  });
+}
+
+function moveModal(L, r) {
+  if (!r) return;
+  const accs = L.accounts.filter((a) => !a.virtual);
+  modal({
+    title: 'এই লেনদেনের অ্যাকাউন্ট',
+    body: `<div class="lg-form"><div class="lg-ckres"><b>${esc(r.party || r.title)}</b> · ${tk(r.amount)} · ${dateFmt(r.date)}<br><small class="muted">মাধ্যম: ${esc(r.method || '(লেখা নেই)')}</small></div>
+      <label><small>টাকাটা আসলে কোন অ্যাকাউন্টে ${r.dir === 'in' ? 'ঢুকেছে' : 'থেকে গেছে'}</small><select id="mvA">${accs.map((a) => `<option value="${a._id}" ${a._id === r.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+      <p class="small muted">শুধু এই একটা লেনদেন বদলাবে। একই মাধ্যমের সব লেনদেন বদলাতে "পেমেন্ট মাধ্যম → অ্যাকাউন্ট" থেকে বদলান। সেল বা খরচের আসল এন্ট্রি বদলায় না।</p></div>`,
+    foot: `${r.moved ? '<button class="btn" data-reset style="margin-right:auto">আগের মতো করুন</button>' : ''}<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ করুন</button>`,
+    onMount: (m, close) => {
+      m.querySelector('[data-ok]').onclick = (ev) => withBusy(ev.target, async () => { try { await put('/api/ledger/assign', { ref: r.id, accountId: m.querySelector('#mvA').value }); toast('সরানো হয়েছে', 'ok'); close(); refresh(); } catch (err) { errToast(err); } });
+      const rs = m.querySelector('[data-reset]'); if (rs) rs.onclick = async () => { await put('/api/ledger/assign', { ref: r.id, accountId: '' }); close(); refresh(); };
     },
   });
 }
