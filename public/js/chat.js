@@ -36,11 +36,21 @@ function fab() {
   let b = document.getElementById('ctFab');
   if (!b) {
     b = document.createElement('button'); b.id = 'ctFab'; b.type = 'button'; b.className = 'ct-fab no-print'; b.setAttribute('aria-label', 'টিম চ্যাট');
-    b.innerHTML = `${icon('chat')}<span class="ct-fab-n hide"></span>`;
-    b.onclick = () => (C.open ? closeChat() : openChat());
+    b.innerHTML = `${icon('chat')}<span class="ct-fab-n hide"></span><span class="ct-fab-x" role="button" aria-label="বাটন লুকান" title="ভাসমান বাটন লুকান — চ্যাট উপরের বারের আইকন থেকে খুলবে">${icon('x')}</span>`;
+    b.onclick = (e) => { if (e.target.closest('.ct-fab-x')) { e.stopPropagation(); setFabHidden(true); return; } C.open ? closeChat() : openChat(); };
     document.body.appendChild(b);
+    b.classList.toggle('gone', fabHidden());
   }
   return b;
+}
+// the floating chat button can be put away; chat still opens from the top bar icon
+const FKEY = 'mst.chatFab.off';
+export const fabHidden = () => { try { return localStorage.getItem(FKEY) === '1'; } catch { return false; } };
+export function setFabHidden(on) {
+  try { if (on) localStorage.setItem(FKEY, '1'); else localStorage.removeItem(FKEY); } catch { /* storage off */ }
+  const b = document.getElementById('ctFab'); if (b) b.classList.toggle('gone', on);
+  document.querySelectorAll('[data-fab-toggle]').forEach((x) => { x.textContent = on ? 'ভাসমান বাটন দেখান' : 'ভাসমান বাটন লুকান'; });
+  if (on) import('./ui.js').then(({ toast }) => toast('চ্যাট বাটন লুকানো হলো — উপরের বারের চ্যাট আইকন থেকে খুলবে', 'ok'));
 }
 function setBadge() {
   const u = C.boot && C.boot.unread; const n = u ? u.total : 0; const m = u ? u.mentions : 0;
@@ -155,7 +165,7 @@ function drawSide() {
   const dmRow = (d) => { const u = un[d.id];
     return `<button type="button" class="ct-ch ${C.ch === d.id ? 'on' : ''}" data-ch="${d.id}">${av({ name: d.name, photo: d.photo, color: d.color }, 'sm')}<span class="ct-cn ${u ? 'b' : ''}">${esc(d.name)}</span>${u ? `<span class="ct-un hot">${u.n}</span>` : ''}</button>`; };
   const mentions = b.unread.mentions;
-  el.innerHTML = `<div class="ct-top"><span class="ct-logo">${icon('chat')}</span><b>টিম চ্যাট</b><button type="button" class="ct-ib ct-close-m" data-x="close" aria-label="বন্ধ">${icon('x')}</button></div>
+  el.innerHTML = `<div class="ct-top"><span class="ct-logo">${icon('chat')}</span><b>টিম চ্যাট</b><button type="button" class="ct-fabt" data-x="fabtoggle" data-fab-toggle>${fabHidden() ? 'ভাসমান বাটন দেখান' : 'ভাসমান বাটন লুকান'}</button><button type="button" class="ct-ib ct-close-m" data-x="close" aria-label="বন্ধ">${icon('x')}</button></div>
     <label class="ct-search">${icon('search')}<input id="ctSearch" placeholder="মেসেজ খুঁজুন…" value="${esc(C.search)}" autocomplete="off"></label>
     ${mentions ? `<div class="ct-alert">${icon('bell')} ${mentions}টা মেসেজে আপনাকে ডাকা হয়েছে</div>` : ''}
     <div class="ct-sec">চ্যানেল</div>${b.channels.map(chRow).join('')}
@@ -391,6 +401,7 @@ function wire(o) {
     if (x) {
       const k = x.dataset.x;
       if (k === 'close') return closeChat();
+      if (k === 'fabtoggle') return setFabHidden(!fabHidden());
       if (k === 'back') return document.querySelector('.ct-panel').classList.remove('in-ch');
       if (k === 'info') { C.info = !C.info; C.thread = null; drawHead(); return drawInfo(); }
       if (k === 'sound') { try { localStorage.setItem(SOUND_KEY, soundOn() ? '0' : '1'); } catch { /* */ } if (soundOn()) ding(); drawHead(); return toast(soundOn() ? 'সাউন্ড চালু' : 'সাউন্ড বন্ধ'); }

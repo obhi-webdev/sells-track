@@ -2,6 +2,7 @@
 // (owner's money, loans, bank charges, transfers between accounts) the CEO adds by hand.
 import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, uploadImage, dateFmt } from '../ui.js';
 import { openSaleDrawer, editPaymentModal } from './sales.js';
+import { sectionNav, extraView } from './ledger-extra.js';
 
 const refresh = () => window.dispatchEvent(new Event('mst:refresh'));
 const KIND = { bank: ['ব্যাংক', 'banknote'], mobile: ['মোবাইল ব্যাংকিং', 'phone'], cash: ['ক্যাশ', 'wallet'], other: ['অন্যান্য', 'layers'] };
@@ -24,7 +25,9 @@ const shift = (day, n) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate
 
 export async function ledgerPage(el) {
   const saved = loadState();
-  const st = { mode: 'day', day: S.today, from: '', to: '', account: '', tab: 'statement', q: '', ...saved };
+  const st = { mode: 'day', day: S.today, from: '', to: '', account: '', tab: 'statement', q: '', view: 'book', ...saved };
+  if (st.tab === 'report') st.tab = 'statement';
+  if (st.view && st.view !== 'book') return extraView(el, st.view, (v) => { saveState({ ...loadState(), view: v }); refresh(); });
   if (st.mode === 'day' && (!st.day || st.dayFor !== S.today)) { st.day = S.today; st.dayFor = S.today; }
   let from; let to;
   if (st.mode === 'day') { from = st.day; to = st.day; }
@@ -75,7 +78,7 @@ export async function ledgerPage(el) {
     return groups.length ? groups.map((x) => `<div class="lg-grp"><div class="lg-gh"><b>${esc(x.k)}</b><span>${x.rs.length}টা</span><em>${money(x.sum)}</em></div>
       ${x.rs.map((r) => `<div class="lg-gi" ${r.src === 'sale' ? `data-act="sale" data-id="${r.saleId}"` : r.src === 'manual' ? `data-act="edit" data-id="${r.entryId}"` : 'data-act="exp"'}><span class="lg-gt">${one ? bdTime(r.at) : dShort(r.date)}</span><span class="lg-gn">${esc(r.party || r.title)}${r.note && r.src !== 'sale' ? `<small>${esc(r.note)}</small>` : ''}</span><span class="lg-ga">${esc(accName(r.account))}${r.method && r.method.toLowerCase() !== accName(r.account).toLowerCase() ? `<small>${esc(r.method)}</small>` : ''}</span><b>${money(r.amount)}</b></div>`).join('')}</div>`).join('') : `<div class="lg-empty">${emptyTxt}</div>`;
   };
-  const tabs = [['statement', 'স্টেটমেন্ট', rowsAsc.length], ['out', 'ডেবিট', outs.length], ['in', 'ক্রেডিট', ins.length], ['tr', 'ট্রান্সফার', trs.length], ['report', 'রিপোর্ট', '']];
+  const tabs = [['statement', 'স্টেটমেন্ট', rowsAsc.length], ['out', 'ডেবিট', outs.length], ['in', 'ক্রেডিট', ins.length], ['tr', 'ট্রান্সফার', trs.length]];
   const body = st.tab === 'report' ? report(L, period)
     : st.tab === 'out' ? `<div class="lg-gtot">মোট ডেবিট (খরচ) <b class="dr">${money(sumOf(outs))}</b></div>${grouped(outs, (r) => `${(L.kindLabels || {})[r.kind] || 'খরচ'} · ${r.cat || 'অন্যান্য'}`, 'এই সময়ে কোনো খরচ নেই')}`
     : st.tab === 'in' ? `<div class="lg-gtot">মোট ক্রেডিট (জমা) <b class="cr">${money(sumOf(ins))}</b></div>${grouped(ins, (r) => (r.src === 'sale' ? r.team || 'সেল' : r.cat || 'অন্যান্য জমা'), 'এই সময়ে কোনো জমা নেই')}`
@@ -86,6 +89,7 @@ export async function ledgerPage(el) {
   mount(el, `
   <div class="page-head"><div><h1>লেজার <span class="lg-h1s">ক্যাশ বুক</span></h1><p>${dateFmt(L.start)} থেকে · সেলের পেমেন্ট নিজে থেকে ক্রেডিট হয়, খরচ রুমের পরিশোধিত খরচ নিজে থেকে ডেবিট হয়</p></div>
     <div class="lg-acts"><button class="btn lg-eye ${SHOW ? 'on' : ''}" data-act="eye" title="ব্যালেন্স দেখান / লুকান">${icon(SHOW ? 'eyeOff' : 'eye')} <span>${SHOW ? 'লুকান' : 'ব্যালেন্স'}</span></button><button class="btn" data-act="add" data-t="in">${icon('plus')} ক্রেডিট <small>জমা</small></button><button class="btn" data-act="add" data-t="out">${icon('plus')} ডেবিট <small>খরচ</small></button><button class="btn primary" data-act="add" data-t="transfer">${icon('arrowRight')} ট্রান্সফার</button><button class="btn icon" data-act="setup" title="সেটআপ">${icon('gear')}</button></div></div>
+  ${sectionNav('book')}
 
   <div class="lg-kpi">
     <div><small>মোট ক্রেডিট <em>জমা</em></small><b class="cr">${money(T.in)}</b><span>সেল ${money(T.sales)}${T.manualIn ? ' · অন্যান্য ' + money(T.manualIn) : ''}</span></div>
@@ -140,6 +144,7 @@ export async function ledgerPage(el) {
     custom: () => { const f = box.querySelector('#lgF').value; const t = box.querySelector('#lgT').value; if (!f || !t || t < f) return toast('তারিখ ঠিক করুন', 'err'); Object.assign(st, { mode: 'custom', from: f, to: t }); save(); },
     acc: (b) => { st.account = st.account === b.dataset.id ? '' : b.dataset.id; if (st.account) st.tab = 'statement'; save(); },
     tab: (b) => { st.tab = b.dataset.t; save(); },
+    view: (b) => { saveState({ ...st, view: b.dataset.v }); refresh(); },
     eye: () => { SHOW = !SHOW; clearTimeout(hideT); if (SHOW) hideT = setTimeout(() => { SHOW = false; if (location.hash.startsWith('#/ledger')) refresh(); }, 120000); refresh(); },
     check: (b, e) => { e.stopPropagation(); checkModal(L.accounts.find((a) => a._id === b.dataset.id)); },
     add: (b) => entryModal(L, null, { type: b.dataset.t || 'in', accountId: st.account }),
@@ -151,6 +156,7 @@ export async function ledgerPage(el) {
       else if (k === 'acc') { st.account = b.dataset.id; st.tab = 'statement'; save(); }
       else if (k === 'src') { st.tab = 'in'; save(); }
       else if (k === 'exp') location.hash = '#/expense';
+      else if (k === 'bank') { saveState({ ...loadState(), view: 'bank', bankAcc: b.dataset.id }); refresh(); }
       else if (k === 'check') checkModal(L.accounts.find((a) => a._id === b.dataset.id));
     },
     sug: async (b, e) => { e.stopPropagation(); await put('/api/ledger/map', { method: b.dataset.m, accountId: b.dataset.id }); toast(`${b.dataset.m} → ${accName(b.dataset.id)}`, 'ok'); refresh(); },
@@ -287,7 +293,7 @@ async function setupModal() {
 async function entryModal(L, cur, preset = {}) {
   const accs = L.accounts.filter((a) => !a.virtual && a.active !== false);
   if (!accs.length) { toast('আগে সেটআপে একটা অ্যাকাউন্ট যোগ করুন', 'err'); return setupModal(); }
-  const e = cur ? { type: cur.type || (cur.transfer ? 'transfer' : cur.dir), date: cur.date, amount: cur.amount, accountId: cur.accountId || cur.account, toAccountId: cur.toAccountId, title: cur.rawTitle || '', cat: cur.cat, party: cur.party, ref: cur.ref, note: cur.note, proofs: [...(cur.proofs || [])] } : { type: preset.type || 'in', date: S.today, accountId: preset.accountId || '', proofs: [] };
+  const e = cur ? { type: cur.type || (cur.transfer ? 'transfer' : cur.dir), date: cur.date, amount: cur.amount, accountId: cur.accountId || cur.account, toAccountId: cur.toAccountId, title: cur.rawTitle || '', cat: cur.cat, party: cur.party, ref: cur.ref, note: cur.note, proofs: [...(cur.proofs || [])] } : { type: preset.type || 'in', date: preset.date || S.today, accountId: preset.accountId || '', amount: preset.amount || '', title: preset.title || '', cat: preset.cat || '', party: preset.party || '', ref: preset.ref || '', note: preset.note || '', proofs: [] };
   let type = e.type; const proofs = e.proofs;
   const accOpts = (v) => accs.map((a) => `<option value="${a._id}" ${a._id === v ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
   modal({
@@ -449,3 +455,8 @@ export async function quickLedgerEntry(type) {
   if (!L.setup) { location.hash = '#/ledger'; return; }
   entryModal(L, null, { type });
 }
+
+// shared with the ledger's other sections (bank statement, dollar wallet, budget, reports)
+export const ledgerShown = () => SHOW;
+export function toggleLedgerShow() { SHOW = !SHOW; clearTimeout(hideT); if (SHOW) hideT = setTimeout(() => { SHOW = false; if (location.hash.startsWith('#/ledger')) refresh(); }, 120000); refresh(); }
+export { report, entryModal, MASK, loadState as ledgerState, saveState as saveLedgerState };

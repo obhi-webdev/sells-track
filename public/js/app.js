@@ -16,7 +16,7 @@ import { refundsPage } from './pages/refunds.js';
 import { reportsPage, printPage } from './pages/reports.js';
 import { teamsPage, vendorsPage, servicesPage, activityPage, myTeamPage } from './pages/admin.js';
 import { settingsPage, applyPrefs } from './pages/settings.js';
-import { startChat, stopChat } from './chat.js';
+import { startChat, stopChat, openChat } from './chat.js';
 import { wireCharts } from './charts.js';
 import { tasksPage } from './pages/tasks.js';
 import { expensePage } from './pages/expense.js';
@@ -237,6 +237,7 @@ function shell() {
         <input type="month" id="monthPick" value="${S.month}" title="মাস" style="width:auto;height:36px">
         ${isStaff() ? `<select id="teamPick" class="hide-m" style="width:auto;height:36px">${teamOptions(S.team)}</select>` : ''}
         ${r !== 'accounts' ? `<button class="btn primary hide-m" data-act="newSale">${icon('plus')} নতুন সেল</button>` : ''}
+        <div class="rel tb-chat"><button class="btn icon" data-act="chat" aria-label="টিম চ্যাট" title="টিম চ্যাট">${icon('chat')}</button><span class="badge hide" data-chat-badge style="position:absolute;top:-6px;right:-6px"></span></div>
         <div class="rel"><button class="btn icon" data-act="alerts" aria-label="নোটিফিকেশন">${icon('bell')}</button><span class="badge hide" id="alertBadge" style="position:absolute;top:-6px;right:-6px"></span><div class="menu hide" id="alertMenu"></div></div>
       </header>
       <main class="content" id="view"></main>
@@ -258,6 +259,7 @@ function shell() {
     rail: () => { const on = !document.documentElement.hasAttribute('data-rail'); applyRail(on); try { localStorage.setItem(RAIL_KEY, on ? '1' : '0'); } catch { /* */ } },
     mode: (b) => setMode(b.dataset.mode),
     newSale: () => openSaleForm({ onSaved: () => { refreshLeaderboard(); render(); } }),
+    chat: () => openChat(),
     alerts: () => { const m = document.getElementById('alertMenu'); m.classList.toggle('hide'); if (!m.classList.contains('hide')) loadAlerts(); },
   }); }
   document.getElementById('monthPick').onchange = (e) => { if (!e.target.value) return; S.month = e.target.value; localStorage.setItem('mst.month', S.month); render(); };
