@@ -1,6 +1,6 @@
 import { dynCompanyHero, dynTeamGoals, isClassic } from '../look.js';
 import { moneyInShell, wireMoneyIn } from '../money-in.js';
-import { S, get, put, post, qs, modal, toast, errToast, withBusy, formData, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND } from '../ui.js';
+import { S, get, put, post, qs, modal, toast, errToast, withBusy, formData, esc, tk, usd, pct, icon, mount, isCeo, isStaff, isTeam, teamById, monthName, monthShort, dateFmt, deltaHtml, barHtml, bandChip, statusChip, BAND, IS_PHONE } from '../ui.js';
 import { lineChart, barChart, hbars, donut, legend, color, wireCharts } from '../charts.js';
 import { openSaleDrawer } from './sales.js';
 import { applyPrefs } from './settings.js';
@@ -65,7 +65,7 @@ function dragSort(g) {
 const secret = (v) => (S.showMoney ? tk(v) : '<span class="masked" title="দেখতে চোখে চাপুন">৳ ••••••</span>');
 const eyeBtn = () => `<button class="btn sm icon eye-btn ${S.showMoney ? 'on' : ''}" data-act="money" title="${S.showMoney ? 'লুকান' : 'দেখুন'}">${icon(S.showMoney ? 'eye' : 'eyeOff')}</button>`;
 // The eye needs the CEO's password: the server only sends profit numbers with a 30-minute unlock key.
-const moneyOpen = () => !!sessionStorage.getItem('mst.profitKey') && Number(sessionStorage.getItem('mst.profitUntil')) > Date.now();
+const moneyOpen = () => IS_PHONE() || !!sessionStorage.getItem('mst.profitKey') && Number(sessionStorage.getItem('mst.profitUntil')) > Date.now();
 const lockMoney = () => { sessionStorage.removeItem('mst.profitKey'); sessionStorage.removeItem('mst.profitUntil'); };
 const moneyHandler = {
   money: () => {

@@ -121,8 +121,9 @@ export function giveModal(r) {
 }
 
 function smsCard(c) {
-  return `<div class="card dr-sms" id="drSms">
-    <div class="dr-smsh"><div>${icon('phone')}<span><b>SMS অ্যালার্ট</b><small>ডলার সময়মতো না পাঠালে আপনার ফোনে SMS যাবে; পাঠিয়ে দিলে যাবে না</small></span></div>
+  const set = c.sms && c.phone;
+  return `<div class="card dr-sms ${set ? 'folded' : ''}" id="drSms">
+    <div class="dr-smsh"><div>${icon('phone')}<span><b>SMS অ্যালার্ট</b><small>${set ? `${esc(c.phone)} · ${c.before !== false ? `${c.leadMin || 10} মিনিট আগে` : ''}${c.before !== false && c.late !== false ? ' ও ' : ''}${c.late !== false ? 'সময় পার হলে' : ''} <a href="#" data-smsopen>বদলান</a>` : 'ডলার সময়মতো না পাঠালে আপনার ফোনে SMS যাবে; পাঠিয়ে দিলে যাবে না'}</small></span></div>
       <label class="dr-sw"><input type="checkbox" name="sms" ${c.sms ? 'checked' : ''}><i></i><em>${c.sms ? 'চালু' : 'বন্ধ'}</em></label></div>
     <div class="dr-smsb ${c.sms ? '' : 'off'}">
       <label><small>আপনার ফোন নম্বর</small><input name="phone" value="${esc(c.phone || '')}" placeholder="01XXXXXXXXX" inputmode="tel"></label>
@@ -133,10 +134,12 @@ function smsCard(c) {
 }
 function wireSms(root, c) {
   const box = root.querySelector('#drSms'); if (!box) return;
+  const op = box.querySelector('[data-smsopen]'); if (op) op.onclick = (e) => { e.preventDefault(); box.classList.remove('folded'); };
   const val = () => ({ sms: box.querySelector('[name=sms]').checked, phone: box.querySelector('[name=phone]').value, leadMin: box.querySelector('[name=leadMin]').value, before: box.querySelector('[name=before]').checked, late: box.querySelector('[name=late]').checked });
   const save = async (quiet) => { try { const r = await put('/api/dollar-requests/settings', val()); if (!quiet) toast(r.sms ? 'SMS অ্যালার্ট চালু ✓' : 'SMS অ্যালার্ট বন্ধ', 'ok'); return true; } catch (e) { errToast(e); return false; } };
   box.querySelector('[name=sms]').addEventListener('change', async (e) => {
     const on = e.target.checked; box.querySelector('.dr-sw em').textContent = on ? 'চালু' : 'বন্ধ'; box.querySelector('.dr-smsb').classList.toggle('off', !on);
+    if (on) box.classList.remove('folded');
     if (on && !box.querySelector('[name=phone]').value) { box.querySelector('[name=phone]').focus(); toast('ফোন নম্বর দিয়ে সেভ চাপুন', ''); return; }
     if (!(await save())) { e.target.checked = !on; box.querySelector('.dr-sw em').textContent = !on ? 'চালু' : 'বন্ধ'; }
   });

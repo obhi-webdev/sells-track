@@ -14,6 +14,42 @@ export async function shrink(file, max = 1600, q = 0.82) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+// Binance P2P screenshots: the iPhone's Dynamic Island at the top shows the green Tether "T" and a red countdown.
+// Look at the top strip of the picture for both colours — cheap, instant and needs no AI.
+export async function looksBinance(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    if (img.height < img.width * 1.3) return false; // phone screenshots only
+    const W = 300; const H = Math.round((img.height * W) / img.width); const top = Math.round(H * 0.07);
+    const c = document.createElement('canvas'); c.width = W; c.height = top;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, img.width, img.height * (top / H), 0, 0, W, top);
+    const d = g.getImageData(Math.round(W * 0.18), 0, Math.round(W * 0.64), top).data;
+    let green = 0; let red = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i]; const gg = d[i + 1]; const b = d[i + 2];
+      if (gg > 120 && gg - r > 50 && gg - b > 10) green++;
+      else if (r > 150 && r - gg > 60 && r - b > 50) red++;
+    }
+    return green / n > 0.004 && red / n > 0.0003;
+  } catch { return false; } finally { URL.revokeObjectURL(url); }
+}
+
+// The receipt copy we keep: same width × height as the screenshot, re-saved as a light JPEG
+// (a 3 MB PNG screenshot usually becomes 200–400 KB and still opens sharp)
+export async function archiveCopy(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('ছবি পড়া যায়নি')); i.src = url; });
+    const k = Math.min(1, 3200 / Math.max(img.width, img.height)); // only giant photos are scaled
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    let out = '';
+    for (const q of [0.72, 0.6, 0.48]) { out = c.toDataURL('image/jpeg', q); if (out.length * 0.75 < 2.2e6) break; }
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+
 // ---------- OCR fallback ----------
 // Bigger, grey, high-contrast copy reads much better (small phone text, coloured bank headers).
 async function forOcr(file) {
@@ -143,9 +179,15 @@ export async function readShot(file, meta, onProgress) {
   try { dataUrl = await shrink(file, 1100, 0.74); } catch { /* e.g. iPhone HEIC on a Windows PC */ }
   if (!dataUrl && meta.ai && file.size < 4.5e6) { try { dataUrl = await asDataUrl(file); } catch { /* ignore */ } }
   if (!dataUrl) return { failed: true, reason: 'এই ছবি খোলা যায়নি (HEIC?) — স্ক্রিনশটটা PNG/JPG হিসেবে দিন', dataUrl: null };
+  const keep = archiveCopy(file).catch(() => dataUrl); // made while the AI reads
+  meta.__binance = await looksBinance(file);
+  const res = await readShotInner(file, meta, onProgress, dataUrl);
+  return { ...res, archive: res.dataUrl ? await keep : null };
+}
+async function readShotInner(file, meta, onProgress, dataUrl) {
   if (meta.ai) {
     for (let t = 0; t < 2; t++) { // one retry when the AI is busy
-      const r = await post('/api/expense/scan', { dataUrl }).catch(() => null);
+      const r = await post('/api/expense/scan', { dataUrl, hint: meta.__binance ? 'binance' : '' }).catch(() => null);
       if (r && r.ai) {
         const v = r.vendorId ? { _id: r.vendorId } : matchVendor(`${r.app || ''} ${r.payee || ''} ${r.note || ''}`, meta.vendors);
         return { ...r, method: matchMethod(r.method || '', meta.methods) || r.method || '', vendorId: v ? v._id : '', dataUrl, via: r.vendorName ? `AI (${r.vendorName} চেনা গেছে${r.ms ? ', ' + (r.ms / 1000).toFixed(1) + 's' : ''})` : 'AI' };

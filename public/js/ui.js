@@ -1,3 +1,5 @@
+// a phone (touch + narrow screen): money is shown without the eye there
+export const IS_PHONE = () => { try { return matchMedia('(max-width: 860px) and (pointer: coarse)').matches; } catch { return false; } };
 import { getLang } from './i18n.js';
 // Shared helpers: API, state, formatting, modal/drawer/toast, icons.
 export const S = {
@@ -8,7 +10,7 @@ export const S = {
 export async function api(method, path, body) {
   const r = await fetch(path, {
     method, credentials: 'same-origin',
-    headers: { 'x-mst': '1', ...(body ? { 'content-type': 'application/json' } : {}), ...(path.startsWith('/api/salary') && sessionStorage.getItem('mst.salaryKey') ? { 'x-salary-key': sessionStorage.getItem('mst.salaryKey') } : {}), ...(sessionStorage.getItem('mst.profitKey') && Number(sessionStorage.getItem('mst.profitUntil')) > Date.now() ? { 'x-profit-key': sessionStorage.getItem('mst.profitKey') } : {}) },
+    headers: { 'x-mst': '1', ...(IS_PHONE() ? { 'x-mst-phone': '1' } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...(path.startsWith('/api/salary') && sessionStorage.getItem('mst.salaryKey') ? { 'x-salary-key': sessionStorage.getItem('mst.salaryKey') } : {}), ...(sessionStorage.getItem('mst.profitKey') && Number(sessionStorage.getItem('mst.profitUntil')) > Date.now() ? { 'x-profit-key': sessionStorage.getItem('mst.profitKey') } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   let data = null;

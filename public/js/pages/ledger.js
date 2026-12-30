@@ -1,6 +1,6 @@
 // লেজার — CEO's cash book. Sale payments come in and paid expenses go out by themselves; anything else
 // (owner's money, loans, bank charges, transfers between accounts) the CEO adds by hand.
-import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, uploadImage, dateFmt } from '../ui.js';
+import { S, get, post, put, del, qs, esc, tk, icon, mount, modal, confirmBox, toast, errToast, withBusy, uploadImage, dateFmt, IS_PHONE } from '../ui.js';
 import { openSaleDrawer, editPaymentModal } from './sales.js';
 import { sectionNav, extraView } from './ledger-extra.js';
 
@@ -14,7 +14,7 @@ const money = (n) => tk(n);
 const dShort = (d) => dateFmt(d).replace(/\s\d{4}$/, '');
 const signed = (n) => (n < 0 ? '−' : '') + tk(Math.abs(n));
 // Balances stay hidden on screen until the CEO taps the eye (office screens) — and hide again by themselves after 2 minutes
-let SHOW = false; let hideT = 0;
+let SHOW = IS_PHONE(); let hideT = 0;
 const MASK = '<span class="lg-mask" title="দেখতে উপরের চোখে চাপ দিন">৳ ••••••</span>';
 const hb = (n) => (SHOW ? signed(n) : MASK);
 const loadState = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } };
@@ -145,7 +145,7 @@ export async function ledgerPage(el) {
     acc: (b) => { st.account = st.account === b.dataset.id ? '' : b.dataset.id; if (st.account) st.tab = 'statement'; save(); },
     tab: (b) => { st.tab = b.dataset.t; save(); },
     view: (b) => { saveState({ ...st, view: b.dataset.v }); refresh(); },
-    eye: () => { SHOW = !SHOW; clearTimeout(hideT); if (SHOW) hideT = setTimeout(() => { SHOW = false; if (location.hash.startsWith('#/ledger')) refresh(); }, 120000); refresh(); },
+    eye: () => { SHOW = !SHOW; clearTimeout(hideT); if (SHOW && !IS_PHONE()) hideT = setTimeout(() => { SHOW = false; if (location.hash.startsWith('#/ledger')) refresh(); }, 120000); refresh(); },
     check: (b, e) => { e.stopPropagation(); checkModal(L.accounts.find((a) => a._id === b.dataset.id)); },
     add: (b) => entryModal(L, null, { type: b.dataset.t || 'in', accountId: st.account }),
     tr: (b, e) => { e.stopPropagation(); entryModal(L, null, { type: 'transfer', accountId: b.dataset.id }); },
@@ -458,5 +458,5 @@ export async function quickLedgerEntry(type) {
 
 // shared with the ledger's other sections (bank statement, dollar wallet, budget, reports)
 export const ledgerShown = () => SHOW;
-export function toggleLedgerShow() { SHOW = !SHOW; clearTimeout(hideT); if (SHOW) hideT = setTimeout(() => { SHOW = false; if (location.hash.startsWith('#/ledger')) refresh(); }, 120000); refresh(); }
+export function toggleLedgerShow() { SHOW = !SHOW; clearTimeout(hideT); if (SHOW && !IS_PHONE()) hideT = setTimeout(() => { SHOW = false; if (location.hash.startsWith('#/ledger')) refresh(); }, 120000); refresh(); }
 export { report, entryModal, MASK, loadState as ledgerState, saveState as saveLedgerState };

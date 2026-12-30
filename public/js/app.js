@@ -234,7 +234,7 @@ function shell() {
         <button class="btn ghost icon menu-btn" data-act="menu" aria-label="মেনু">${icon('menu')}</button>
         <div class="tt-wrap grow"><div class="title" id="pageTitle"></div><small class="tb-dm">${todayLabel()}</small></div>
         <span class="tb-date" title="আজ">${icon('calendar')}<span class="tb-dl">${todayLabel()}</span><span class="tb-ds">${todayLabel(true)}</span></span>
-        <input type="month" id="monthPick" value="${S.month}" title="মাস" style="width:auto;height:36px">
+        <label class="mchip" title="মাস"><span id="monthChip">${monthChipText(S.month)}</span><input type="month" id="monthPick" value="${S.month}" style="width:auto;height:36px"></label>
         ${isStaff() ? `<select id="teamPick" class="hide-m" style="width:auto;height:36px">${teamOptions(S.team)}</select>` : ''}
         ${r !== 'accounts' ? `<button class="btn primary hide-m" data-act="newSale">${icon('plus')} নতুন সেল</button>` : ''}
         <div class="rel tb-chat"><button class="btn icon" data-act="chat" aria-label="টিম চ্যাট" title="টিম চ্যাট">${icon('chat')}</button><span class="badge hide" data-chat-badge style="position:absolute;top:-6px;right:-6px"></span></div>
@@ -262,7 +262,7 @@ function shell() {
     chat: () => openChat(),
     alerts: () => { const m = document.getElementById('alertMenu'); m.classList.toggle('hide'); if (!m.classList.contains('hide')) loadAlerts(); },
   }); }
-  document.getElementById('monthPick').onchange = (e) => { if (!e.target.value) return; S.month = e.target.value; localStorage.setItem('mst.month', S.month); render(); };
+  document.getElementById('monthPick').onchange = (e) => { if (!e.target.value) return; S.month = e.target.value; const mc = document.getElementById('monthChip'); if (mc) mc.textContent = monthChipText(S.month); localStorage.setItem('mst.month', S.month); render(); };
   const tp = document.getElementById('teamPick');
   if (tp) tp.onchange = (e) => { S.team = e.target.value; render(); };
   renderDock(navFor().flatMap(([, , links]) => links).map((l) => ({ h: l.h, ic: l.ic, lbl: l.lbl.replace(/ ও .*$/, '') })), dockRun);
@@ -283,6 +283,12 @@ async function dockRun(k) {
     if (k === 'debit') return await quickLedgerEntry('out');
     if (k === 'task') { location.hash = '#/tasks'; return; }
   } catch (e) { toast(e.message || 'খোলা গেল না', 'err'); }
+}
+// phone top bar: the month as a short chip ("ডিসে ২০২৬")
+function monthChipText(m) {
+  const M = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রি', 'মে', 'জুন', 'জুলা', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+  const [y, mo] = String(m || '').split('-').map(Number); if (!y) return 'মাস';
+  return `${M[mo - 1]} ${String(y).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d])}`;
 }
 function toggleSidebar(force) {
   const sb = document.getElementById('sidebar');
@@ -385,13 +391,13 @@ export async function render() {
     return;
   }
   if (!shellMounted || !document.getElementById('view')) shell();
-  document.getElementById('pageTitle').textContent = `${def.title} · ${monthName(S.month)}`;
+  document.getElementById('pageTitle').innerHTML = `${esc(def.title)}<span class="pt-m"> · ${esc(monthName(S.month))}</span>`;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === name));
   openActiveSec(); syncModeSeg();
   moveNavDrop(); syncDock();
   { const am = document.getElementById('alertMenu'); if (am) am.classList.add('hide'); }
 
-  const mp = document.getElementById('monthPick'); if (mp && mp.value !== S.month) mp.value = S.month;
+  const mp = document.getElementById('monthPick'); if (mp && mp.value !== S.month) mp.value = S.month; const mc = document.getElementById('monthChip'); if (mc) mc.textContent = monthChipText(S.month);
   toggleSidebar(false);
   const view = document.getElementById('view');
   view.innerHTML = '<div class="card empty">লোড হচ্ছে…</div>';

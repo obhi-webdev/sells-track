@@ -107,7 +107,14 @@ function wireForm(root, m) {
     scanBox.classList.add('busy'); small.textContent = 'পড়ছে…';
     try {
       const r = await readShot(file, m, (p) => { small.textContent = `পড়ছে… ${p}%`; });
-      if (r.dataUrl) { shotData = r.dataUrl; f.file.value = ''; f.querySelector('.xfile-name').textContent = '✓ স্ক্রিনশটটাই রসিদ হিসেবে যাবে'; }
+      if (r.dataUrl) {
+        shotData = r.archive || r.dataUrl; f.file.value = '';
+        // the screenshot is the receipt — no second upload; a small preview to open it
+        const fld = f.querySelector('.xfile').closest('.field'); fld.classList.add('xr-auto');
+        let pv = f.querySelector('.xr-prev'); if (!pv) { pv = document.createElement('div'); pv.className = 'xr-prev'; fld.after(pv); }
+        pv.innerHTML = `<img src="${shotData}" alt=""><span><b>স্ক্রিনশটটাই রসিদ হিসেবে সেভ হবে</b><small>${Math.round(shotData.length * 0.75 / 1024)} KB · আসল মাপেই</small></span><button type="button" class="btn sm" data-xprev>দেখুন</button>`;
+        pv.querySelector('[data-xprev]').onclick = () => { const w = window.open(); if (w) w.document.write(`<title>রসিদ</title><body style="margin:0;background:#111;display:grid;place-items:center"><img src="${shotData}" style="max-width:100%">`); };
+      }
       fill(f, m, r);
       const ids = f.querySelector('.xids');
       if (r.ids && r.ids.length) { ids.innerHTML = `<small>স্ক্রিনশটে পাওয়া নম্বর — ঠিকটায় চাপুন:</small>${r.ids.map((x) => `<button type="button" data-id="${esc(x)}" class="${x === f.ref.value ? 'on' : ''}">${esc(x)}</button>`).join('')}`; ids.classList.remove('hide'); } else ids.classList.add('hide');
@@ -583,7 +590,7 @@ function bulkScan(m) {
         let ok = 0; let bad = 0;
         for (const r of list) {
           try {
-            const rc = r.dataUrl ? (await post('/api/expense/receipt', { dataUrl: r.dataUrl })).receiptId : '';
+            const rc = r.dataUrl ? (await post('/api/expense/receipt', { dataUrl: r.archive || r.dataUrl })).receiptId : '';
             await post('/api/expenses', { date: r.date, amount: r.amount, categoryId: r.categoryId, vendorId: r.vendorId, payee: r.payee || (m.vendors.find((v) => v._id === r.vendorId) || {}).name || '', method: r.method || 'Other', ref: r.ref, note: r.note || 'স্ক্রিনশট থেকে', receiptId: rc });
             r.done = true; r.err = ''; ok++;
           } catch (err) { r.err = err.message; bad++; }

@@ -32,40 +32,73 @@ export function renderDock(pages, run) {
   defTabs(r).forEach((h) => { if (tabs.length < 4 && !tabs.includes(h) && avail.has(h)) tabs.push(h); });
   tabs = tabs.slice(0, 4);
   const center = ACTIONS[st.center] && ACTIONS[st.center].who(r) ? st.center : defCenter(r);
-  const tab = (h) => { const p = avail.get(h); return `<a href="${h === '_more' ? '#' : '#/' + h}" class="dk-t" ${h === '_more' ? 'data-dk="more"' : `data-nav="${h}"`}>${icon(p.ic)}<span>${esc(p.lbl)}</span></a>`; };
+  const tab = (h) => { const p = avail.get(h); return `<a href="${h === '_more' ? '#' : '#/' + h}" class="dk-t" draggable="false" ${h === '_more' ? 'data-dk="more"' : `data-nav="${h}"`}>${icon(p.ic)}<span>${esc(p.lbl)}</span></a>`; };
   nav.innerHTML = `<i class="dk-ind" aria-hidden="true"></i>${tabs.slice(0, 2).map(tab).join('')}
     <button type="button" class="dk-fab" data-dk="fab" aria-label="${esc(ACTIONS[center].lbl)}" title="${esc(ACTIONS[center].lbl)} — চেপে ধরে বদলান">${icon('plus')}</button>
     ${tabs.slice(2).map(tab).join('')}`;
   nav.dataset.center = center;
+  document.body.classList.toggle('dock-nomore', !tabs.includes('_more'));
   wire(nav);
   syncDock();
 }
 
-// Move the highlight under the active tab (called after every page change)
+// Move the glass highlight under the active tab (called after every page change)
 export function syncDock() {
-  const nav = document.getElementById('dock'); if (!nav) return;
+  const nav = document.getElementById('dock'); if (!nav || nav.classList.contains('drag')) return;
   const a = nav.querySelector('a.active'); const ind = nav.querySelector('.dk-ind');
   if (!ind) return;
   if (!a) { ind.style.opacity = '0'; return; }
   ind.style.opacity = '1';
   ind.style.width = a.offsetWidth + 'px';
-  ind.style.transform = `translateX(${a.offsetLeft}px)`;
+  ind.style.setProperty('--x', a.offsetLeft + 'px');
 }
 
+// iOS-style: press a tab and slide the finger — the glass lens follows the finger and lands on the tab you let go on
 function wire(nav) {
   if (nav._wired) return; nav._wired = true;
-  let pressT = 0; let longDone = false;
-  const startPress = (e) => {
-    const t = e.target.closest('[data-dk="fab"], .dk-t'); if (!t) return;
-    longDone = false; clearTimeout(pressT);
-    pressT = setTimeout(() => { longDone = true; if (navigator.vibrate) navigator.vibrate(12); if (t.dataset.dk === 'fab') centerSheet(); else tabSheet(); }, 480);
+  let pressT = 0; let longDone = false; let drag = null; let dragged = false;
+  const tabs = () => [...nav.querySelectorAll('a.dk-t')];
+  const under = (x) => { let best = null; let bd = 1e9; for (const t of tabs()) { const r = t.getBoundingClientRect(); const d = Math.abs(x - (r.left + r.width / 2)); if (d < bd) { bd = d; best = t; } } return best; };
+  const place = (x) => {
+    const ind = nav.querySelector('.dk-ind'); const nr = nav.getBoundingClientRect(); const w = ind.offsetWidth || 64;
+    const ts = tabs(); if (!ts.length) return;
+    const min = ts[0].offsetLeft; const max = ts[ts.length - 1].offsetLeft + ts[ts.length - 1].offsetWidth - w;
+    ind.style.setProperty('--x', Math.max(min, Math.min(max, x - nr.left - w / 2)) + 'px');
+    const t = under(x); ts.forEach((a) => a.classList.toggle('hov', a === t));
   };
-  const cancel = () => clearTimeout(pressT);
-  nav.addEventListener('pointerdown', startPress);
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => nav.addEventListener(ev, cancel));
+  nav.addEventListener('pointerdown', (e) => {
+    const t = e.target.closest('[data-dk="fab"], .dk-t'); if (!t) return;
+    longDone = false; dragged = false; clearTimeout(pressT);
+    pressT = setTimeout(() => { if (dragged) return; longDone = true; drag = null; nav.classList.remove('drag', 'press'); if (navigator.vibrate) navigator.vibrate(12); if (t.dataset.dk === 'fab') centerSheet(); else tabSheet(); }, 480);
+    if (t.classList.contains('dk-t')) {
+      drag = { x0: e.clientX, id: e.pointerId };
+      nav.classList.add('press');
+      const ind = nav.querySelector('.dk-ind'); ind.style.opacity = '1'; ind.style.width = t.offsetWidth + 'px';
+      place(e.clientX);
+    }
+  });
+  nav.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!dragged && Math.abs(e.clientX - drag.x0) > 6) { dragged = true; clearTimeout(pressT); nav.classList.add('drag'); try { nav.setPointerCapture(e.pointerId); } catch { /* */ } }
+    if (dragged) place(e.clientX);
+  });
+  const end = (e, cancel) => {
+    clearTimeout(pressT);
+    if (!drag) return;
+    const was = dragged; const t = was && !cancel ? under(e.clientX) : null;
+    drag = null; nav.classList.remove('drag', 'press'); tabs().forEach((a) => a.classList.remove('hov'));
+    if (t) {
+      tabs().forEach((a) => a.classList.toggle('active', a === t));
+      if (navigator.vibrate) navigator.vibrate(8);
+      if (t.dataset.dk === 'more') { syncDock(); opts.run('_menu'); setTimeout(syncDock, 50); } else { syncDock(); location.hash = t.getAttribute('href'); }
+    } else syncDock();
+  };
+  nav.addEventListener('pointerup', (e) => end(e, false));
+  nav.addEventListener('pointercancel', (e) => end(e, true));
   nav.addEventListener('contextmenu', (e) => e.preventDefault());
+  nav.addEventListener('dragstart', (e) => e.preventDefault()); // links must not start a browser drag
   nav.addEventListener('click', (e) => {
-    if (longDone) { e.preventDefault(); e.stopPropagation(); longDone = false; return; }
+    if (longDone || dragged) { e.preventDefault(); e.stopPropagation(); longDone = false; dragged = false; return; }
     const t = e.target.closest('[data-dk]'); const a = e.target.closest('a.dk-t');
     if (t && t.dataset.dk === 'fab') { e.preventDefault(); opts.run(nav.dataset.center); return; }
     if (t && t.dataset.dk === 'more') { e.preventDefault(); opts.run('_menu'); return; }
