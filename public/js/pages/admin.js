@@ -17,7 +17,7 @@ export function memberForm(m, teamId) {
       <label class="field">জরুরি যোগাযোগ (নাম ও ফোন)<input name="emergency" value="${esc(m ? m.emergency || '' : '')}"></label>
       <label class="field">জয়েনিং তারিখ<input name="joinDate" type="date" value="${esc(m ? m.joinDate || '' : '')}"></label>
       <label class="field full">বোনাস পাঠানোর বিকাশ/ব্যাংক নম্বর <span class="hint">শুধু CEO ও Accounts দেখবে</span><input name="payNumber" value="${esc(m ? m.payNumber || '' : '')}"></label>
-      ${isCeo() && m ? `<label class="field full">টিম বদল<select name="teamId">${S.teams.filter((t) => t.active !== false || t._id === m.teamId).map((t) => `<option value="${t._id}" ${t._id === m.teamId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
+      ${isCeo() && m ? `<div class="field full"><span>টিম বদল</span><button type="button" class="btn" data-xfer>${icon('arrowRight')} অন্য টিমে ট্রান্সফার — সেল ও ক্লায়েন্টসহ</button></div>` : ''}
     </form>`,
     foot: `${m ? `<button class="btn danger" data-off>${m.active === false ? 'আবার সক্রিয় করুন' : 'নিষ্ক্রিয় করুন'}</button>` : ''}<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok>সেভ</button>`,
     onMount: (el, close) => {
@@ -30,6 +30,7 @@ export function memberForm(m, teamId) {
           toast('সেভ হয়েছে — CEO পোর্টালে আপডেট চলে গেছে', 'ok'); close(); refresh();
         } catch (err) { errToast(err); }
       });
+      const xf = el.querySelector('[data-xfer]'); if (xf) xf.onclick = () => { close(); transferMember(m); };
       const off = el.querySelector('[data-off]');
       if (off) off.onclick = async () => { if (await confirmBox(m.active === false ? 'আবার সক্রিয় করবেন?' : 'নিষ্ক্রিয় করলে আগের সেলের হিসাব থাকবে, নতুন সেলে নাম আসবে না। ঠিক আছে?')) { await put('/api/members/' + m._id, { active: m.active === false }); close(); refresh(); } };
     },
@@ -37,7 +38,52 @@ export function memberForm(m, teamId) {
 }
 
 const memberCard = (m) => `<div class="list-item" style="${m.active === false ? 'opacity:.5' : ''}">${avatar(m)}<div class="grow"><b>${esc(m.name)}</b> ${m.active === false ? '<span class="chip">নিষ্ক্রিয়</span>' : ''}<div class="small muted">${esc([m.designation, m.phone, m.email].filter(Boolean).join(' · ') || 'প্রোফাইল অসম্পূর্ণ')}</div>${isCeo() && m.payNumber ? `<div class="tiny muted">পেমেন্ট: ${esc(m.payNumber)}</div>` : ''}</div>
-  ${!m.phone || !m.address ? '<span class="chip warn">Incomplete</span>' : ''}<button class="btn sm" data-act="editMember" data-id="${m._id}">${icon('edit')}</button></div>`;
+  ${!m.phone || !m.address ? '<span class="chip warn">Incomplete</span>' : ''}${isCeo() && m.active !== false ? `<button class="btn sm" data-act="xferMember" data-id="${m._id}" title="অন্য টিমে ট্রান্সফার">${icon('arrowRight')}</button>` : ''}${isCeo() && lastXfer(m) ? `<button class="btn sm ghost" data-act="unxfer" data-id="${m._id}" title="${esc(lastXfer(m).fromName)} থেকে এসেছে — ফেরত পাঠান">ফেরান</button>` : ''}<button class="btn sm" data-act="editMember" data-id="${m._id}">${icon('edit')}</button></div>`;
+const lastXfer = (m) => { const t = (m.transfers || []).slice(-1)[0]; return t && !t.undone && t.into === m.teamId ? t : null; };
+
+// One person moves to another team with their own sales, clients, leads and targets (from a date)
+export function transferMember(m) {
+  const others = S.teams.filter((x) => x._id !== m.teamId && x.active !== false && x.kind !== 'ceo');
+  const from = S.teams.find((x) => x._id === m.teamId);
+  const first = (S.today || new Date().toISOString().slice(0, 10)).slice(0, 8) + '01';
+  modal({
+    title: `${m.name} — অন্য টিমে ট্রান্সফার`,
+    body: `<form id="xff" class="form-grid"><label class="field">কোন টিমে যাবে<select name="into">${others.map((x) => `<option value="${x._id}">${esc(x.name)}</option>`).join('')}</select></label>
+      <label class="field">কোন তারিখ থেকের সেল যাবে<input type="date" name="since" value="${first}"></label></form>
+      <div id="xfp" class="small muted" style="margin-top:12px">লোড হচ্ছে…</div>`,
+    foot: '<button class="btn" data-close>বাতিল</button><button class="btn primary" data-ok disabled>ট্রান্সফার করুন</button>',
+    onMount: (el, close) => {
+      const f = el.querySelector('#xff'); const box = el.querySelector('#xfp'); const ok = el.querySelector('[data-ok]');
+      const picked = new Set();
+      const body = () => ({ into: f.into.value, since: f.since.value, saleIds: [...picked] });
+      const preview = async () => {
+        ok.disabled = true; box.textContent = 'হিসাব হচ্ছে…';
+        try {
+          const r = await post('/api/members/' + m._id + '/transfer', body());
+          const un = r.unassigned.length ? `<div class="xf-pick"><b>টিমের নামে থাকা সেল — কোনগুলো ${esc(r.name)}-এর, টিক দিন</b><small>এই সেলগুলোতে কোন মেম্বারের সেল লেখা নেই, তাই নিজে থেকে বোঝা যায় না। টিক দেওয়াগুলো তার সাথে যাবে।</small>
+            ${r.unassigned.map((x) => `<label><input type="checkbox" data-sid="${x.id}" ${x.picked ? 'checked' : ''}><span>${dateFmt(x.date)}</span><b>${esc(x.client || '—')}</b><em>${tk(x.amount)}</em></label>`).join('')}</div>` : '';
+          box.innerHTML = `<div class="card" style="padding:12px 14px;margin:0"><b>${esc(r.from)} → ${esc(r.into)}</b>
+            <ul style="margin:8px 0 0 18px;line-height:1.8">
+              <li>${dateFmt(r.since)} থেকে ${esc(r.name)}-এর নিজের সেল যাবে: <b>${r.sales}টা · ${tk(r.salesAmount)}</b> (পেমেন্ট, রিফান্ডসহ)</li>
+              ${r.clients ? `<li>তার ${r.clients}জন ক্লায়েন্টও যাবে (যাদের সব সেল তার)</li>` : ''}
+              ${r.leads ? `<li>তার ${r.leads}টা লিড যাবে</li>` : ''}
+              ${r.targets ? `<li>তার নিজের টার্গেট (${r.targets}টা মাস) যাবে</li>` : ''}
+              ${r.shared ? `<li class="warn">অন্যের সাথে ভাগের ${r.shared}টা সেল (${tk(r.sharedAmount)}) ${esc(r.from)}-এই থাকবে${r.sharedList.length ? ': ' + esc(r.sharedList.map((x) => `${x.client || '—'} (${x.with})`).join(', ')) : ''}</li>` : ''}
+              <li class="muted">${dateFmt(r.since)}-এর আগের সেল ${esc(r.from)}-এ থাকবে। ভুল হলে পরে "ফেরান" দিয়ে আগের মতো করা যাবে।</li>
+            </ul>${un}</div>`;
+          box.querySelectorAll('[data-sid]').forEach((c) => { c.onchange = () => { if (c.checked) picked.add(c.dataset.sid); else picked.delete(c.dataset.sid); preview(); }; });
+          ok.disabled = false;
+        } catch (e) { box.textContent = e.message || 'হিসাব করা যায়নি'; }
+      };
+      if (!others.length) { box.textContent = 'পাঠানোর মতো অন্য কোনো সক্রিয় টিম নেই'; return; }
+      f.onchange = preview; preview();
+      ok.onclick = (ev) => withBusy(ev.target, async () => {
+        try { const r = await post('/api/members/' + m._id + '/transfer', { ...body(), confirm: true }); close(); toast(`${r.name} এখন ${r.into}-এ — ${r.sales}টা সেল সাথে গেছে`, 'ok'); refresh(); } catch (e) { errToast(e); }
+      });
+      void from;
+    },
+  });
+}
 
 // ======================= TEAM PAGE (team login) =======================
 export async function myTeamPage(el) {
@@ -192,6 +238,12 @@ export async function teamsPage(el) {
     toggleUser: async (b) => { await put('/api/users/' + b.dataset.id, { active: b.dataset.on !== '1' }); refresh(); },
     addMember: (b) => memberForm(null, b.dataset.team),
     editMember: (b) => memberForm(S.members.find((m) => m._id === b.dataset.id)),
+    xferMember: (b) => transferMember(S.members.find((m) => m._id === b.dataset.id)),
+    unxfer: async (b) => {
+      const m = S.members.find((x) => x._id === b.dataset.id); const t = lastXfer(m);
+      if (!(await confirmBox(`${m.name}-কে আবার ${t.fromName}-এ ফেরত পাঠাবেন? তার সাথে যাওয়া সেল, ক্লায়েন্ট, লিডও ফিরবে।`))) return;
+      try { const r = await post('/api/members/' + m._id + '/untransfer'); toast(`${m.name} আবার ${r.into}-এ`, 'ok'); refresh(); } catch (e) { errToast(e); }
+    },
   });
 }
 

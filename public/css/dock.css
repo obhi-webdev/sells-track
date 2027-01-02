@@ -261,3 +261,9 @@ body:has(.overlay) .ct-fab, body:has(.overlay) .dr-float, body:has(.ny-wrap) .ct
   .page-head .lg-acts .btn.primary { background: var(--surface) !important; background-image: none !important; color: var(--text) !important; border: 1px solid var(--border) !important; box-shadow: none !important; }
   .page-head .lg-acts { grid-template-columns: repeat(3, minmax(0, 1fr)) 44px !important; }
 }
+/* member transfer: pick the sales that were in the team's name */
+.xf-pick { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: grid; gap: 2px; max-height: 280px; overflow: auto; }
+.xf-pick > b { font-size: 13px; } .xf-pick > small { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.xf-pick label { display: grid; grid-template-columns: auto 80px 1fr auto; gap: 8px; align-items: center; padding: 6px 4px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.xf-pick label:hover { background: var(--surface-2); }
+.xf-pick label span { color: var(--muted); font-size: 12px; } .xf-pick label em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
